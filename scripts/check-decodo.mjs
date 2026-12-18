@@ -2,7 +2,7 @@
 import fs from 'fs';
 import { flightsUrl } from './tfs.mjs';
 const KEY = process.env.DECODO_API_KEY || '';
-const out = { at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
+const out = { v: 2, at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
 const url = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05', ret: '2027-03-09' });
 const variants = [
   { url, headless: 'html' },

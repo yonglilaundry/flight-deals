@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['routes.json', 'scripts/**', '.github/workflows/**']
+    paths: ['routes.json', 'scripts/fetch.mjs', 'scripts/bd.mjs', 'scripts/apify.mjs', 'scripts/parse.mjs', 'scripts/tfs.mjs', '.github/workflows/fetch.yml']
 permissions:
   contents: write
 concurrency:
