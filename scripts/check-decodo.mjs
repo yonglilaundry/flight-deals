@@ -3,16 +3,16 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { flightsUrl } from './tfs.mjs';
 const KEY = process.env.DECODO_API_KEY || '';
-const out = { v: 3, at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
+const out = { v: 4, at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
 const rtUrl = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05', ret: '2027-03-09' });
 const owUrl = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05' });
 const W = s => ({ type: 'wait', wait_time_s: s });
 const T = v => ({ type: 'text', value: v });
+const C = v => ({ type: 'css', value: v });
 const variants = [
-  { name: '來回_日期方格', url: rtUrl, actions: [{ type: 'click', selector: T('日期方格'), timeout_s: 15 }, W(6)] },
-  { name: '來回_價格圖表', url: rtUrl, actions: [{ type: 'click', selector: T('價格圖表'), timeout_s: 15 }, W(6)] },
-  { name: '單程_點出發日', url: owUrl, actions: [{ type: 'click', selector: { type: 'css', value: 'input[aria-label*="出發"]' }, timeout_s: 15 }, W(6)] },
-  { name: '來回_抓月曆資料', url: rtUrl, actions: [{ type: 'fetch_resource', filter: 'GetCalendar', on_error: 'skip' }] }
+  { name: '來回_點出發日期', url: rtUrl, actions: [{ type: 'wait_for_element', selector: C('[aria-label*="出發日期"]'), timeout_s: 20, on_error: 'skip' }, { type: 'click', selector: C('[aria-label*="出發日期"]'), on_error: 'skip' }, W(8)] },
+  { name: '單程_點出發日期', url: owUrl, actions: [{ type: 'wait_for_element', selector: C('[aria-label*="出發日期"]'), timeout_s: 20, on_error: 'skip' }, { type: 'click', selector: C('[aria-label*="出發日期"]'), on_error: 'skip' }, W(8)] },
+  { name: '來回_點後抓資料', url: rtUrl, actions: [{ type: 'wait_for_element', selector: C('[aria-label*="出發日期"]'), timeout_s: 20, on_error: 'skip' }, { type: 'click', selector: C('[aria-label*="出發日期"]'), on_error: 'skip' }, W(5), { type: 'fetch_resource', filter: 'Calendar', on_error: 'skip' }] }
 ];
 fs.mkdirSync('data/_check', { recursive: true });
 for (const v of variants) {
