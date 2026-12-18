@@ -1,6 +1,9 @@
 name: 金鑰檢查
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/check-decodo.mjs']
 permissions:
   contents: write
 concurrency:
@@ -18,7 +21,8 @@ jobs:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           BRIGHTDATA_API_KEY: ${{ secrets.BRIGHTDATA_API_KEY }}
           BRIGHTDATA_ZONE: ${{ secrets.BRIGHTDATA_ZONE }}
-        run: node scripts/check-keys.mjs
+          DECODO_API_KEY: ${{ secrets.DECODO_API_KEY }}
+        run: node scripts/check-decodo.mjs
       - run: |
           git config user.name "機票雷達"
           git config user.email "actions@users.noreply.github.com"
