@@ -457,10 +457,7 @@
   ],
   "trips": []
  },
- "serpPerDay": 8,
- "serpMonthsAhead": 6,
  "bdMonthly": 4500,
- "fillDays": 92,
  "apifyMonthlyUSD": 4.5,
  "promo": [
   {

@@ -1,285 +1,369 @@
-// 機票雷達：每日自動查價
-// 來源一：Travelpayouts（快取價，鋪滿整個月曆）  環境變數 TRAVELPAYOUTS_TOKEN
-// 來源二：SerpApi Google 航班（即時價，每天少量補查重點日）  環境變數 SERPAPI_KEY
-// 用法：node scripts/fetch.mjs           （兩個金鑰都沒有時會直接結束，不改任何檔案）
+// 機票雷達：每日自動查價（台北時間每天清晨）
+// 查價策略（機票達人版）：
+//   1. 連假、特休好時段：每週查一次「真實來回票」，同時拿來校正每條航線的來回折數
+//   2. 出發日 2～11 個月的重點日（週四～六出發、週日～二回來）：查單程，含各班次時間
+//   3. Apify 單程月曆：一次補一整段日子的最低單程價，讓每一格都算得出價格
+//   4. 任意天數的來回價 = （去程單程＋回程單程）× 這條航線的來回折數
+//   5. 2 個月內平常不查，促銷期間全部加查
+// 金鑰（GitHub Secrets）：BRIGHTDATA_API_KEY、BRIGHTDATA_ZONE、DECODO_API_KEY、APIFY_TOKEN
 import fs from 'fs';
 import path from 'path';
-import { runBD } from './bd.mjs';
-import { runApify } from './apify.mjs';
+import { flightsUrl } from './tfs.mjs';
+import { parseLabels } from './parse.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const R = JSON.parse(fs.readFileSync(path.join(ROOT, 'routes.json'), 'utf8'));
 const DATA = path.join(ROOT, 'data');
-const TP = process.env.TRAVELPAYOUTS_TOKEN || '';
-const SERP = process.env.SERPAPI_KEY || '';
-const BDKEY = process.env.BRIGHTDATA_API_KEY || '', BDZONE = process.env.BRIGHTDATA_ZONE || '';
-const APIFY = process.env.APIFY_TOKEN || '';
-const DECODO = process.env.DECODO_API_KEY || '';
-const MONTHS = +(process.env.MONTHS || 12);
+const ENV = process.env;
+const BD = { key: ENV.BRIGHTDATA_API_KEY || '', zone: ENV.BRIGHTDATA_ZONE || '' };
+const DECODO = ENV.DECODO_API_KEY || '';
+const APIFY = ENV.APIFY_TOKEN || '';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const T0 = Date.now(), TIME_LIMIT = (+ENV.TIME_LIMIT_MIN || 50) * 60e3;
 
-// 以台北時間為準的今天
-const now = new Date(Date.now() + 8 * 3600e3);
-const TODAY = now.toISOString().slice(0, 10);
-const p2 = n => String(n).padStart(2, '0');
-const months = [];
-for (let i = 0; i < MONTHS; i++) {
-  const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
-  months.push(`${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}`);
-}
-
-if (!TP && !SERP && !BDKEY && !APIFY && !DECODO) {
-  console.log('還沒有設定任何查價金鑰，這次不查價。');
-  process.exit(0);
-}
-
-fs.mkdirSync(path.join(DATA, 'r'), { recursive: true });
-const sumFile = path.join(DATA, 'summary.json');
-let summary = fs.existsSync(sumFile) ? JSON.parse(fs.readFileSync(sumFile, 'utf8')) : {};
-const fresh = !!summary.sample; // 範例資料不保留
-const prevSerp = (!fresh && summary.serp && summary.serp.date === TODAY) ? summary.serp : { date: TODAY, used: 0 };
-const prevBD = fresh ? null : summary.bd;
-const prevAP = fresh ? null : summary.apify;
-const prevDC = fresh ? null : summary.dc;
-summary = { updated: new Date().toISOString(), sample: false, sources: [], routes: {}, log: [], serp: prevSerp, bd: prevBD, apify: prevAP, dc: prevDC, promoToday: null };
-
-const routes = [];
-for (const d of R.dests) for (const o of R.origins) {
-  if (d.from === 'all' || d.from === o.code) routes.push({ o, d });
-}
-
-// ---------- 共用 ----------
-const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-function keepBest(list) {
-  // 同一天只留：最便宜、最便宜直飛、最便宜華航
-  const s = [...list].sort((a, b) => a.p - b.p);
-  const out = [];
-  const add = t => { if (t && !out.includes(t)) out.push(t); };
-  add(s[0]); add(s.find(t => t.tr === 0)); add(s.find(t => t.al === 'CI'));
-  return out;
-}
-function loadRoute(key) {
-  const f = path.join(DATA, 'r', key + '.json');
-  if (fresh || !fs.existsSync(f)) return { out: {}, in: {}, rt: {}, live: {}, hist: {}, bd: {}, bh: {}, inb: {}, ap: {} };
-  const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-  return { out: j.out || {}, in: j.in || {}, rt: j.rt || {}, live: j.live || {}, hist: j.hist || {}, bd: j.bd || {}, bh: j.bh || {}, inb: j.inb || {}, ap: j.ap || {} };
-}
-function prune(obj, maxAge) {
-  for (const k of Object.keys(obj)) {
-    const dep = k.slice(0, 10);
-    const v = obj[k];
-    const at = Array.isArray(v) ? (v[0] && v[0].at) : v.at;
-    if (dep < TODAY || !at || daysBetween(at, TODAY) > maxAge) delete obj[k];
-  }
-}
-
-// ---------- 來源一：Travelpayouts ----------
-async function tp(params) {
-  const u = new URL('https://api.travelpayouts.com/aviasales/v3/prices_for_dates');
-  Object.entries({ sorting: 'price', unique: 'false', direct: 'false', currency: 'twd', limit: '1000', page: '1', ...params })
-    .forEach(([k, v]) => u.searchParams.set(k, v));
-  for (let i = 0; i < 4; i++) {
-    const r = await fetch(u, { headers: { 'X-Access-Token': TP, 'Accept-Encoding': 'gzip' } });
-    if (r.status === 429) { await sleep(5000 * (i + 1)); continue; }
-    if (!r.ok) throw new Error(`Travelpayouts ${r.status}`);
-    const j = await r.json();
-    return { cur: (j.currency || 'twd').toLowerCase(), data: j.data || [] };
-  }
-  throw new Error('Travelpayouts 一直回 429');
-}
-const tick = x => ({
-  p: Math.round(x.price), al: x.airline || '', fn: x.flight_number ? String(x.flight_number) : '',
-  dt: x.departure_at || '', du: x.duration_to || x.duration || 0, tr: x.transfers ?? 0,
-  rdt: x.return_at || '', rdu: x.duration_back || 0, rtr: x.return_transfers ?? null, at: TODAY
-});
-
-async function runTP(rt, key, o, d) {
-  let n = 0;
-  for (const m of months) {
-    for (const [kind, orig, dest, ow] of [['out', o, d, true], ['in', d, o, true], ['rt', o, d, false]]) {
-      try {
-        const { cur, data } = await tp({ origin: orig, destination: dest, departure_at: m, one_way: String(ow) });
-        if (cur !== 'twd') summary.log.push(`${key} 幣別 ${cur}`);
-        const by = {};
-        for (const x of data) {
-          const t = tick(x);
-          const dep = t.dt.slice(0, 10);
-          if (!dep || dep < TODAY) continue;
-          let k = dep;
-          if (kind === 'rt') {
-            const ret = t.rdt.slice(0, 10);
-            if (!ret) continue;
-            const len = daysBetween(dep, ret) + 1;
-            if (len < 2 || len > 14) continue;
-            k = dep + '|' + ret;
-          }
-          (by[k] || (by[k] = [])).push(t);
-        }
-        for (const [k, list] of Object.entries(by)) { rt[kind][k] = keepBest(list); n++; }
-      } catch (e) { summary.log.push(`${key} ${m} ${kind}: ${e.message}`); }
-      await sleep(250);
-    }
-  }
-  return n;
-}
-
-// ---------- 來源二：SerpApi（Google 航班） ----------
-const hol = new Set(R.calendar.holidays);
-const isOff = s => { const d = new Date(s + 'T00:00:00Z'); const w = d.getUTCDay(); return w === 0 || w === 6 || hol.has(s); };
+// ---------- 日期 ----------
+const TODAY = ENV.TODAY || new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const addDay = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-function leaveWindows(days) {
-  // 前後都是上班日的連休區段，請假 0～4 天、總長 3～12 天
-  const out = [];
-  const end = addDay(TODAY, days || Math.round((R.serpMonthsAhead || 6) * 30.5));
-  for (let a = addDay(TODAY, 3); a <= end; a = addDay(a, 1)) {
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const dow = s => new Date(s + 'T00:00:00Z').getUTCDay();
+const HOL = new Set(R.calendar.holidays);
+const isOff = s => dow(s) === 0 || dow(s) === 6 || HOL.has(s);
+const HORIZON = addDay(TODAY, 330);
+const NEAR = 60; // 60 天內平常不查
+const promoToday = (R.promo || []).some(p => p.day16 ? ['16', '17'].includes(TODAY.slice(8)) : TODAY >= p.from && TODAY <= p.to);
+
+if (!BD.key && !DECODO && !APIFY) { console.log('沒有設定查價金鑰，這次不查價。'); process.exit(0); }
+
+// ---------- 連假、特休好時段（未來 11 個月） ----------
+function leaveWindows() {
+  const all = [];
+  for (let a = addDay(TODAY, 2); a <= HORIZON; a = addDay(a, 1)) {
     if (isOff(addDay(a, -1))) continue;
     for (let len = 3; len <= 12; len++) {
       const b = addDay(a, len - 1);
-      if (isOff(addDay(b, 1))) continue;
+      if (b > HORIZON || isOff(addDay(b, 1))) continue;
       let lv = 0; for (let x = a; x <= b; x = addDay(x, 1)) if (!isOff(x)) lv++;
       if (lv && !isOff(a) && !isOff(b)) continue;
-      const clash = R.calendar.trips.some(t => a <= t.to && b >= t.from);
-      if (lv <= 4 && !clash && (lv === 0 || (len >= 4 && len / lv >= 2.2))) out.push({ a, b, len, lv });
+      if (lv > 4 || (lv > 0 && (len < 4 || len / lv < 2.2))) continue;
+      all.push({ a, b, len, lv });
     }
   }
-  return out;
-}
-async function serp(o, d, dep, ret) {
-  const u = new URL('https://serpapi.com/search.json');
-  Object.entries({ engine: 'google_flights', departure_id: o.g, arrival_id: d.g, outbound_date: dep, return_date: ret,
-    type: '1', currency: 'TWD', hl: 'zh-TW', gl: 'tw', adults: '1', api_key: SERP })
-    .forEach(([k, v]) => u.searchParams.set(k, v));
-  const r = await fetch(u);
-  if (!r.ok) throw new Error(`SerpApi ${r.status}`);
-  const j = await r.json();
-  if (j.error) throw new Error(j.error);
-  const all = [...(j.best_flights || []), ...(j.other_flights || [])].filter(x => x.price);
-  const conv = x => ({
-    p: x.price, du: x.total_duration || 0, tr: Math.max(0, (x.flights || []).length - 1),
-    al: (x.flights?.[0]?.flight_number || '').split(' ')[0],
-    fl: (x.flights || []).map(f => ({ al: f.airline, fn: f.flight_number, from: f.departure_airport?.id, dt: f.departure_airport?.time, to: f.arrival_airport?.id, at: f.arrival_airport?.time, du: f.duration, pl: f.airplane }))
-  });
-  const s = all.map(conv).sort((a, b) => a.p - b.p);
-  return { at: TODAY, best: s[0] || null, direct: s.find(x => x.tr === 0) || null, ci: s.find(x => x.fl.some(f => (f.fn || '').startsWith('CI'))) || null, typical: j.price_insights?.typical_price_range || null };
-}
-
-// 今天是不是促銷期間
-const promoToday = (R.promo || []).some(p => p.day16 ? TODAY.slice(8) === '16' || TODAY.slice(8) === '17' : TODAY >= p.from && TODAY <= p.to);
-if (promoToday) console.log('今天在促銷期間，加強查價');
-
-// ---------- 主流程 ----------
-const store = {};
-for (const { o, d } of routes) {
-  const key = `${o.code}-${d.code}`;
-  const rt = loadRoute(key);
-  for (const k of ['out', 'in', 'rt']) prune(rt[k], 10);
-  prune(rt.live, 21);
-  prune(rt.bd, 30); prune(rt.inb, 30); prune(rt.ap, 60);
-  for (const k of Object.keys(rt.bh)) if (k.slice(0, 10) < TODAY) delete rt.bh[k];
-  store[key] = { o, d, rt };
-}
-
-if (TP) {
-  summary.sources.push('travelpayouts');
-  for (const [key, { o, d, rt }] of Object.entries(store)) {
-    const n = await runTP(rt, key, o.code, d.code);
-    console.log(key, 'Travelpayouts', n);
+  // 同一段時間只留最划算的幾種（同請假天數取最長）
+  all.sort((x, y) => (y.len / Math.max(y.lv, .5)) - (x.len / Math.max(x.lv, .5)) || y.len - x.len);
+  const out = [];
+  for (const w of all) {
+    if (out.some(o => w.a <= o.b && w.b >= o.a && (o.lv === w.lv || (o.lv <= w.lv && o.len >= w.len - 1)))) continue;
+    out.push(w);
   }
+  return out.sort((x, y) => x.a < y.a ? -1 : 1);
 }
+const WINDOWS = leaveWindows();
 
-if ((BDKEY && BDZONE) || DECODO) {
-  if (BDKEY) summary.sources.push('brightdata');
-  if (DECODO) summary.sources.push('decodo');
-  await runBD({ R, store, summary, TODAY, addDay, daysBetween, isOff, KEY: BDKEY, ZONE: BDZONE, DECODO, promoToday });
+// ---------- 讀取狀態 ----------
+fs.mkdirSync(path.join(DATA, 's'), { recursive: true });
+fs.mkdirSync(path.join(DATA, 'r'), { recursive: true });
+const sumFile = path.join(DATA, 'summary.json');
+const old = fs.existsSync(sumFile) ? JSON.parse(fs.readFileSync(sumFile, 'utf8')) : {};
+const month = TODAY.slice(0, 7);
+const usage = old.usage && old.usage.month === month ? old.usage : { month, bd: 0, dc: 0, apUsd: 0 };
+// 從舊版的用量紀錄接過來，避免額度重算
+if (!old.usage) {
+  if (old.bd?.month === month) usage.bd = old.bd.used || 0;
+  if (old.dc?.month === month) usage.dc = old.dc.used || 0;
+  if (old.apify?.month === month) usage.apUsd = old.apify.usd || 0;
+  if (old.bd?.day === TODAY) { usage.day = TODAY; usage.bdDay = old.bd.dayUsed || 0; usage.dcDay = 0; usage.apDay = 0; }
 }
+if (usage.day !== TODAY) { usage.day = TODAY; usage.bdDay = 0; usage.dcDay = 0; usage.apDay = 0; }
+const log = [];
 
-if (APIFY) {
-  summary.sources.push('apify');
-  await runApify({ R, store, summary, TODAY, addDay, daysBetween, TOKEN: APIFY, promoToday, windowStarts: leaveWindows(330).map(w => w.a) });
-}
-
-if (SERP && !(BDKEY && BDZONE && process.env.SERP_ALSO !== '1')) {
-  summary.sources.push('serpapi');
-  // 每天挑 serpPerDay 個重點日：特休好時段 × 桃園出發，長程配長連休、短程配短連休，最近查過的跳過
-  const wins = leaveWindows();
-  const cand = [];
-  for (const w of wins) for (const { o, d, rt } of Object.values(store)) {
-    const long = d.from === 'TPE';
-    if (!(o.code === 'TPE' || (o.code === 'KHH' && !long))) continue;
-    if (long ? w.len < 7 : w.len > 6) continue;
-    const k = w.a + '|' + w.b;
-    if (rt.live[k] && daysBetween(rt.live[k].at, TODAY) < 14) continue;
-    const known = rt.rt[k] || (rt.out[w.a] && rt.in[w.b]);
-    const mon = w.a.slice(0, 7);
-    const have = Object.keys(rt.live).filter(x => x.startsWith(mon)).length;
-    cand.push({ o, d, rt, k, w, mon, score: -1.5 * have + (long ? 3 : 0) + (known ? 0 : 2) + (w.lv <= 3 ? 1 : 0) + (o.code === 'TPE' ? 0.5 : 0) - daysBetween(TODAY, w.a) / 400 + Math.random() * 1.2 });
-  }
-  cand.sort((a, b) => b.score - a.score);
-  let used = 0;
-  // 額度：問 SerpApi 還剩幾次、幾號重置，平均分到重置日前（這個查詢不扣次數）
-  let daily = R.serpPerDay || 8;
-  try {
-    const acc = await (await fetch('https://serpapi.com/account.json?api_key=' + encodeURIComponent(SERP))).json();
-    const left = acc.total_searches_left ?? acc.plan_searches_left;
-    const renew = acc.plan_renewal_date;
-    if (left != null) {
-      const days = Math.max(1, renew ? daysBetween(TODAY, renew) : 30);
-      daily = Math.max(0, Math.min(40, Math.floor((left + summary.serp.used - 3) / days)));
-      summary.account = { left, renew, days, daily };
-      console.log(`SerpApi 剩 ${left} 次，${renew || '?'} 重置，今天配額 ${daily}，今天已用 ${summary.serp.used}`);
-    }
-  } catch (e) { summary.log.push('SerpApi 額度查詢失敗：' + e.message); }
-  const per = Math.max(0, daily - summary.serp.used);
-  const longQ = Math.round(per * 3 / 8);
-  const dests = new Set(cand.map(c => c.d.code)).size || 1;
-  const cap = Math.max(1, Math.ceil(per / dests));
-  const cnt = {}, pickList = [];
-  for (const [isLong, q] of [[true, longQ], [false, per - longQ]]) {
-    let n = 0;
-    for (let round = 1; round <= cap && n < q; round++) for (const c of cand) {
-      if (n >= q) break;
-      if ((c.d.from === 'TPE') !== isLong || pickList.includes(c) || (cnt[c.d.code] || 0) >= round) continue;
-      if (pickList.some(p => p.d.code === c.d.code && p.mon === c.mon)) continue;
-      cnt[c.d.code] = (cnt[c.d.code] || 0) + 1; pickList.push(c); n++;
+const routes = [];
+for (const d of R.dests) for (const o of R.origins) if (d.from === 'all' || d.from === o.code) routes.push({ o, d, key: `${o.code}-${d.code}`, long: d.from === 'TPE' });
+const S = {};
+for (const r of routes) {
+  const f = path.join(DATA, 's', r.key + '.json');
+  let s = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+  if (!s) {
+    // 從舊格式搬過來
+    s = { rt: {}, out: {}, in: {}, aout: {}, ain: {}, hist: {} };
+    const of = path.join(DATA, 'r', r.key + '.json');
+    if (fs.existsSync(of)) {
+      const j = JSON.parse(fs.readFileSync(of, 'utf8'));
+      for (const [k, v] of Object.entries(j.bd || {})) if (v.out?.length) s.rt[k] = { at: v.at, opts: v.out };
+      for (const [k, v] of Object.entries(j.inb || {})) if (v.list?.length) s.in[k] = { at: v.at, opts: v.list };
+      for (const [dt, v] of Object.entries(j.ap || {})) {
+        const L = v.lens || (v.len ? { [v.len]: v.p } : {});
+        for (const [n, p] of Object.entries(L)) s.rt[dt + '|' + addDay(dt, +n - 1)] = s.rt[dt + '|' + addDay(dt, +n - 1)] || { at: v.at, opts: [{ p, al: '', st: null }] };
+      }
+      for (const [k, h] of Object.entries(j.bh || {})) s.hist['rt|' + k] = h;
     }
   }
-  for (const c of pickList) {
-    try { c.rt.live[c.k] = await serp(c.o, c.d, c.w.a, c.w.b); console.log(c.o.code + '-' + c.d.code, c.k, 'SerpApi', c.rt.live[c.k].best?.p); }
-    catch (e) { summary.log.push(`SerpApi ${c.k}: ${e.message}`); }
-    used++; summary.serp.used++; await sleep(1500);
+  // 清掉過期與太舊的資料
+  const keep = (k, v, maxAge) => k.slice(0, 10) >= TODAY && v && v.at && days(v.at, TODAY) <= maxAge;
+  for (const t of ['rt', 'out', 'in']) for (const k of Object.keys(s[t])) if (!keep(k, s[t][k], 75)) delete s[t][k];
+  for (const t of ['aout', 'ain']) for (const k of Object.keys(s[t])) if (!keep(k, s[t][k], 90)) delete s[t][k];
+  for (const k of Object.keys(s.hist)) if (k.split('|')[1] < TODAY) delete s.hist[k];
+  S[r.key] = s;
+}
+
+// ---------- 額度 ----------
+const [yy, mm] = month.split('-').map(Number);
+const daysLeft = new Date(Date.UTC(yy, mm, 0)).getUTCDate() - +TODAY.slice(8) + 1;
+const boost = promoToday ? 2 : 1;
+const dailyQuota = (cap, used, usedToday) => Math.max(0, Math.min(cap - used, Math.floor((cap - used + usedToday) / daysLeft * boost) - usedToday));
+let bdLeft = BD.key && BD.zone ? dailyQuota(R.bdMonthly || 4500, usage.bd, usage.bdDay) : 0;
+let dcLeft = DECODO ? dailyQuota(R.decodoMonthly || 2500, usage.dc, usage.dcDay) : 0;
+if (ENV.MAX_CALLS) { bdLeft = Math.min(bdLeft, +ENV.MAX_CALLS); dcLeft = Math.min(dcLeft, +ENV.MAX_CALLS); }
+console.log(`今天 ${TODAY}${promoToday ? '（促銷期間）' : ''}：Bright Data 可用 ${bdLeft}（本月 ${usage.bd}），Decodo 可用 ${dcLeft}（本月 ${usage.dc}）`);
+
+// ---------- Google 航班頁面（Bright Data / Decodo 輪流） ----------
+let flip = 0;
+async function page(q) {
+  for (let t = 0; t < 3; t++) {
+    if (Date.now() - T0 > TIME_LIMIT) return null;
+    const useDC = dcLeft > 0 && (bdLeft <= 0 || flip++ % 2 === 0);
+    if (!useDC && bdLeft <= 0) return null;
+    try {
+      let html = '';
+      if (useDC) {
+        dcLeft--; usage.dc++; usage.dcDay++;
+        const r = await fetch('https://data.decodo.com/v1/scrape', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + DECODO }, body: JSON.stringify({ url: flightsUrl(q), headless: 'html' }), signal: AbortSignal.timeout(120000) });
+        if (r.status === 402 || r.status === 403) { dcLeft = 0; log.push('Decodo 額度用完或被拒 ' + r.status); }
+        const j = await r.json().catch(() => ({}));
+        html = j?.results?.[0]?.content || '';
+      } else {
+        bdLeft--; usage.bd++; usage.bdDay++;
+        const r = await fetch('https://api.brightdata.com/request', { method: 'POST', headers: { Authorization: 'Bearer ' + BD.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ zone: BD.zone, url: flightsUrl(q), format: 'raw' }), signal: AbortSignal.timeout(90000) });
+        if (r.status === 402 || r.status === 403) { bdLeft = 0; log.push('Bright Data 額度用完或被拒 ' + r.status); }
+        html = r.ok ? await r.text() : '';
+      }
+      const list = html ? parseLabels(html) : [];
+      if (list.length) return list;
+    } catch (e) { log.push((useDC ? 'Decodo ' : 'BD ') + e.message); }
+    await sleep(800);
+  }
+  return null;
+}
+const withYear = (base, mmdd) => { const y0 = +base.slice(0, 4); return (mmdd < base.slice(5) ? y0 + 1 : y0) + '-' + mmdd; };
+// 每天每個方向只留 8 班：最便宜幾班＋時間好的＋華航＋直飛
+function trim(list, base) {
+  const seen = new Set(), all = [];
+  for (const x of list.sort((a, b) => a.p - b.p)) {
+    const k = x.al + x.dt + x.at; if (seen.has(k)) continue; seen.add(k);
+    all.push({ p: x.p, al: x.al, st: x.st, dd: withYear(base, x.dd), dt: x.dt, ad: withYear(base, x.ad), at: x.at, du: x.du, via: x.via.length ? x.via : undefined });
+  }
+  const pick = new Set(all.slice(0, 4));
+  const hm = t => +t.slice(0, 2) * 60 + +t.slice(3);
+  const add = f => { const x = all.find(f); if (x) pick.add(x); };
+  add(x => x.st === 0); add(x => /中華航空/.test(x.al));
+  add(x => hm(x.dt) >= 6 * 60 && hm(x.at) <= 14 * 60 && x.ad === x.dd);
+  add(x => hm(x.dt) >= 15 * 60 && x.ad === x.dd);
+  return [...pick].sort((a, b) => a.p - b.p).slice(0, 8);
+}
+
+// ---------- 排程：今天要查什麼 ----------
+const jobs = [];
+const age = v => v ? days(v.at, TODAY) : 999;
+for (const r of routes) {
+  const s = S[r.key], d = r.d;
+  const isMain = r.o.code === 'TPE', isKHH = r.o.code === 'KHH' && !r.long;
+  if (!isMain && !isKHH) continue;
+  const pen = isMain ? 0 : -3;
+  // 1. 連假、特休好時段：真實來回，每週一次（2 個月內每 2 週，促銷期間每 2 天）
+  for (const w of WINDOWS) {
+    if (w.len < d.minLen || (r.long && w.len < 7) || (!r.long && w.len > 10)) continue;
+    const k = w.a + '|' + w.b, a = age(s.rt[k]), lead = days(TODAY, w.a);
+    const need = promoToday ? 2 : lead < NEAR ? 14 : 7;
+    if (a < need) continue;
+    jobs.push({ r, kind: 'rt', q: { dep: w.a, ret: w.b }, k, score: 100 + pen + Math.min(a, 30) / 3 - lead / 120 });
+  }
+  if (!isMain) continue;
+  // 2. 重點日單程：去程週四～六、回程週日～二；2～4 個月每月一次、4～11 個月每 3 週一次
+  for (let x = addDay(TODAY, NEAR); x <= HORIZON; x = addDay(x, 1)) {
+    const wd = dow(x), lead = days(TODAY, x);
+    const need = promoToday ? 4 : lead < 120 ? 30 : 21;
+    if ([4, 5, 6].includes(wd)) { const a = age(s.out[x]); if (a >= need) jobs.push({ r, kind: 'out', q: { dep: x }, k: x, score: 50 + Math.min(a, 60) / 4 + (lead >= 120 ? 5 : 0) }); }
+    if ([0, 1, 2].includes(wd)) { const a = age(s.in[x]); if (a >= need) jobs.push({ r, kind: 'in', q: { dep: x }, k: x, score: 49 + Math.min(a, 60) / 4 + (lead >= 120 ? 5 : 0) }); }
+  }
+}
+jobs.sort((a, b) => b.score - a.score || Math.random() - .5);
+// 目的地輪流排，避免同一個目的地吃光額度
+const byKind = {}; for (const j of jobs) { const g = (j.kind === 'rt' ? 'rt' : 'ow') + j.r.key; (byKind[g] || (byKind[g] = [])).push(j); }
+const rtQ = Object.entries(byKind).filter(([g]) => g.startsWith('rt')).map(([, v]) => v);
+const owQ = Object.entries(byKind).filter(([g]) => g.startsWith('ow')).map(([, v]) => v);
+const ordered = [];
+const rr = qs => { while (qs.some(q => q.length)) for (const q of qs) if (q.length) ordered.push(q.shift()); };
+rr(rtQ); rr(owQ);
+console.log(`待查：連假來回 ${jobs.filter(j => j.kind === 'rt').length}、單程 ${jobs.filter(j => j.kind !== 'rt').length}`);
+
+// ---------- 執行 ----------
+let ok = 0, fail = 0, idx = 0;
+const routeOf = r => ({ from: r.kind === 'in' ? r.r.d.g : r.r.o.g, to: r.kind === 'in' ? r.r.o.g : r.r.d.g });
+async function worker() {
+  while (idx < ordered.length && bdLeft + dcLeft > 0 && Date.now() - T0 < TIME_LIMIT) {
+    const j = ordered[idx++]; const s = S[j.r.key];
+    const { from, to } = routeOf(j);
+    const list = await page(j.kind === 'rt' ? { from, to, dep: j.q.dep, ret: j.q.ret } : { from, to, dep: j.q.dep });
+    if (!list) { fail++; continue; }
+    ok++;
+    const opts = trim(list, j.q.dep);
+    s[j.kind][j.k] = { at: TODAY, opts };
+    const hk = j.kind + '|' + j.k, h = s.hist[hk] || (s.hist[hk] = []);
+    if (!h.length || h[h.length - 1][0] !== TODAY) h.push([TODAY, opts[0].p]);
+    if (h.length > 20) h.splice(0, h.length - 20);
+  }
+}
+await Promise.all(Array.from({ length: 6 }, worker));
+console.log(`Google 航班頁面：成功 ${ok}、失敗 ${fail}；Bright Data 本月 ${usage.bd}、Decodo 本月 ${usage.dc}`);
+
+// ---------- Apify 單程月曆：補滿每一天 ----------
+if (APIFY && Date.now() - T0 < TIME_LIMIT) {
+  const cap = R.apifyMonthlyUSD || 4.5;
+  let rows = Math.floor(Math.min(cap - usage.apUsd, (cap - usage.apUsd) / daysLeft * boost) / 0.001);
+  console.log(`Apify：本月約 $${usage.apUsd.toFixed(2)}，今天可查 ${rows} 天`);
+  const tasks = [];
+  for (const r of routes) {
+    if (r.o.code !== 'TPE') continue;
+    const s = S[r.key];
+    for (const dir of ['aout', 'ain']) {
+      // 以月為單位，找最久沒補的月份
+      for (let a = addDay(TODAY, NEAR); a <= HORIZON;) {
+        const mEnd = addDay(addDay(a.slice(0, 8) + '01', 40).slice(0, 8) + '01', -1);
+        const b = mEnd < HORIZON ? mEnd : HORIZON, span = days(a, b) + 1;
+        const have = Object.entries(s[dir]).filter(([k]) => k >= a && k <= b);
+        const ag = have.length ? Math.max(...have.map(([, v]) => days(v.at, TODAY))) : 999;
+        if (ag >= 21 || have.length < span * .8) tasks.push({ r, dir, a, span, score: (have.length ? ag : 500) + Math.random() });
+        a = addDay(b, 1);
+      }
+    }
+  }
+  tasks.sort((x, y) => y.score - x.score);
+  const ACTOR = 'lergassy~google-flights-scraper';
+  for (const t of tasks) {
+    if (rows < t.span || Date.now() - T0 > TIME_LIMIT) break;
+    const o = t.r.o.g.split(',')[0], d = t.r.d.g.split(',')[0];
+    const input = { origin: t.dir === 'aout' ? o : d, destination: t.dir === 'aout' ? d : o, departureDate: t.a, calendarDays: t.span, calendarOnly: true, currency: 'TWD', market: 'TW', adults: 1, cabinClass: 'economy' };
+    try {
+      const res = await fetch(`https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items?timeout=240&token=${encodeURIComponent(APIFY)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: AbortSignal.timeout(280000) });
+      if (!res.ok) { log.push(`Apify ${res.status} ${(await res.text()).slice(0, 100)}`); if ([402, 403].includes(res.status)) break; continue; }
+      const items = await res.json(); let n = 0;
+      for (const it of items) {
+        if (it.type !== 'calendar_day' || !it.date || it.price == null) continue;
+        S[t.r.key][t.dir][it.date] = { at: TODAY, p: Math.round(it.price) }; n++;
+      }
+      rows -= Math.max(n, 1); usage.apUsd = +(usage.apUsd + n * 0.001).toFixed(3);
+      console.log(`Apify ${t.r.key} ${t.dir === 'aout' ? '去程' : '回程'} ${t.a} ${t.span} 天 → ${n}`);
+    } catch (e) { log.push('Apify ' + e.message); }
   }
 }
 
-// 歷史：每個出發日記下每天看到的最低單程價（保留 45 筆）
-for (const [key, { o, d, rt }] of Object.entries(store)) {
-  for (const [dep, list] of Object.entries(rt.out)) {
-    if (list[0]?.at !== TODAY) continue;
-    const h = rt.hist[dep] || (rt.hist[dep] = []);
-    if (!h.length || h[h.length - 1][0] !== TODAY) h.push([TODAY, list[0].p]);
-    if (h.length > 45) h.splice(0, h.length - 45);
-  }
-  for (const k of Object.keys(rt.hist)) if (k < TODAY) delete rt.hist[k];
+// ---------- 算價格：單程最低、來回折數、好價門檻 ----------
+const minOf = (o, f = () => true) => { const v = (o?.opts || []).filter(f).map(x => x.p); return v.length ? Math.min(...v) : null; };
+const isCI = x => /中華航空/.test(x.al), isDir = x => x.st === 0;
+const median = a => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+const quant = (a, q) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(q * b.length))] : null; };
 
-  // 摘要：每月最低來回價（有完整來回就用，否則用去程＋回程最低相加估算）
-  const sm = {};
+// 單程最低價（各班次查到的，或 Apify 月曆）
+function owPrice(s, dir, date) {
+  const v = s[dir][date], a = s[dir === 'out' ? 'aout' : 'ain'][date];
+  const p = [minOf(v), a?.p].filter(x => x != null);
+  if (!p.length) return null;
+  const best = Math.min(...p);
+  return { p: best, at: (v && minOf(v) === best) ? v.at : a.at, ci: minOf(v, isCI), dir: minOf(v, isDir) };
+}
+// 來回折數：真實來回價 ÷（去程單程＋回程單程），每條航線取中位數
+const ratios = {}, regionR = {};
+for (const r of routes) {
+  const s = S[r.key], rs = [];
+  for (const [k, v] of Object.entries(s.rt)) {
+    const [a, b] = k.split('|'), o = owPrice(s, 'out', a), i = owPrice(s, 'in', b), p = minOf(v);
+    if (o && i && p) rs.push(p / (o.p + i.p));
+  }
+  ratios[r.key] = { n: rs.length, v: rs.length ? Math.max(.5, Math.min(1.05, median(rs))) : null };
+  if (rs.length) (regionR[r.d.region] || (regionR[r.d.region] = [])).push(...rs);
+}
+for (const r of routes) if (!ratios[r.key].v) {
+  const g = regionR[r.d.region];
+  ratios[r.key] = { n: 0, v: g && g.length >= 3 ? Math.max(.5, Math.min(1.05, median(g))) : (r.long ? .85 : .95), guess: true };
+}
+
+// 任一出發日、任一天數的來回價
+function rtQuote(r, dep, n) {
+  const s = S[r.key], ret = addDay(dep, n - 1), k = dep + '|' + ret;
+  if (s.rt[k]) return { p: minOf(s.rt[k]), src: 'rt', at: s.rt[k].at };
+  const o = owPrice(s, 'out', dep), i = owPrice(s, 'in', ret);
+  if (o && i) return { p: Math.round((o.p + i.p) * ratios[r.key].v / 10) * 10, src: 'est', at: o.at < i.at ? o.at : i.at };
+  return null;
+}
+
+// ---------- 輸出 ----------
+const summary = { updated: new Date().toISOString(), today: TODAY, promoToday, usage, log: log.slice(0, 30), routes: {}, deals: [], windows: [] };
+const months = []; for (let i = 0; i < 12; i++) { const x = new Date(Date.UTC(+TODAY.slice(0, 4), +TODAY.slice(5, 7) - 1 + i, 1)); months.push(x.toISOString().slice(0, 7)); }
+for (const r of routes) {
+  const s = S[r.key], d = r.d;
+  // 好價門檻：用預設天數的所有來回價（實查＋推算）分布
+  const sample = [];
+  for (let x = addDay(TODAY, 14); x <= HORIZON; x = addDay(x, 1)) { const q = rtQuote(r, x, d.defLen); if (q) sample.push(q.p); }
+  for (const v of Object.values(s.rt)) { const p = minOf(v); if (p) sample.push(p); }
+  const q = sample.length >= 8 ? [.15, .35, .5, .65, .85].map(t => quant(sample, t)) : null;
+  // 每月最低（預設天數附近）
+  const mo = {};
   for (const m of months) {
-    const rts = Object.entries(rt.rt).filter(([k]) => k.startsWith(m)).flatMap(([, l]) => l);
-    const outs = Object.entries(rt.out).filter(([k]) => k.startsWith(m)).flatMap(([, l]) => l);
-    const ins = Object.entries(rt.in).filter(([k]) => k.startsWith(m)).flatMap(([, l]) => l);
-    const lives = Object.entries(rt.live).filter(([k]) => k.startsWith(m)).map(([, v]) => v.best).filter(Boolean);
-    const bds = Object.entries(rt.bd).filter(([k]) => k.startsWith(m)).flatMap(([, v]) => v.out || []);
-    const bmin = fn => { const v = bds.filter(fn).map(t => t.p); return v.length ? Math.min(...v) : null; };
-    const min = (l, f = () => true) => { const v = l.filter(f).map(t => t.p); return v.length ? Math.min(...v) : null; };
-    const est = (f) => { const a = min(outs, f), b = min(ins, f); return a && b ? a + b : null; };
-    const pick = (...v) => { const x = v.filter(Boolean); return x.length ? Math.min(...x) : null; };
-    sm[m] = {
-      all: pick(min(rts), min(lives), est(), bmin(() => true), ...Object.entries(rt.ap).filter(([k]) => k.startsWith(m)).flatMap(([, v]) => Object.values(v.lens || {}))),
-      ci: pick(bmin(t => /中華航空/.test(t.al)), min(rts, t => t.al === 'CI'), est(t => t.al === 'CI'), ...Object.entries(rt.live).filter(([k]) => k.startsWith(m)).map(([, v]) => v.ci?.p)),
-      direct: pick(bmin(t => t.st === 0), min(rts, t => t.tr === 0), est(t => t.tr === 0), ...Object.entries(rt.live).filter(([k]) => k.startsWith(m)).map(([, v]) => v.direct?.p))
-    };
+    let all = null, ci = null, dr = null;
+    for (let x = m + '-01'; x.startsWith(m); x = addDay(x, 1)) {
+      if (x < addDay(TODAY, 2)) continue;
+      for (let n = d.minLen; n <= d.defLen + 2; n++) { const qq = rtQuote(r, x, n); if (qq && (all == null || qq.p < all)) all = qq.p; }
+      const o = owPrice(s, 'out', x), i = owPrice(s, 'in', addDay(x, d.defLen - 1)), f = ratios[r.key].v;
+      if (o?.ci && i?.ci) { const p = Math.round((o.ci + i.ci) * f); if (ci == null || p < ci) ci = p; }
+      if (o?.dir && i?.dir) { const p = Math.round((o.dir + i.dir) * f); if (dr == null || p < dr) dr = p; }
+    }
+    for (const [k, v] of Object.entries(s.rt)) if (k.startsWith(m)) {
+      const p = minOf(v), pc = minOf(v, isCI), pd = minOf(v, isDir);
+      if (p && (all == null || p < all)) all = p; if (pc && (ci == null || pc < ci)) ci = pc; if (pd && (dr == null || pd < dr)) dr = pd;
+    }
+    mo[m] = { all, ci, direct: dr };
   }
-  summary.routes[key] = sm;
-  fs.writeFileSync(path.join(DATA, 'r', key + '.json'), JSON.stringify({ o: o.code, d: d.code, updated: summary.updated, ...rt }));
+  summary.routes[r.key] = { months: mo, q, ratio: ratios[r.key] };
+
+  // 網頁用的精簡檔：每天的單程最低（含華航、直飛）、所有真實來回
+  const P = { o: r.o.code, d: d.code, ratio: ratios[r.key].v, ratioN: ratios[r.key].n, q, out: {}, in: {}, rt: {} };
+  const keys = new Set([...Object.keys(s.out), ...Object.keys(s.aout)]);
+  for (const x of keys) { const o = owPrice(s, 'out', x); if (o) P.out[x] = [o.p, o.at, o.ci, o.dir]; }
+  const ikeys = new Set([...Object.keys(s.in), ...Object.keys(s.ain)]);
+  for (const x of ikeys) { const i = owPrice(s, 'in', x); if (i) P.in[x] = [i.p, i.at, i.ci, i.dir]; }
+  for (const [k, v] of Object.entries(s.rt)) P.rt[k] = [minOf(v), v.at, minOf(v, isCI), minOf(v, isDir)];
+  fs.writeFileSync(path.join(DATA, 'r', r.key + '.json'), JSON.stringify(P));
+  // 班次細節（點進某天才讀）：依月份分檔
+  const dir = path.join(DATA, 'd', r.key); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const byM = {};
+  const put = (t, k, v) => { const m = k.slice(0, 7); (byM[m] || (byM[m] = { out: {}, in: {}, rt: {} }))[t][k] = v; };
+  for (const t of ['out', 'in', 'rt']) for (const [k, v] of Object.entries(s[t])) if (v.opts?.length && v.opts[0].al) put(t, k, { at: v.at, opts: v.opts, h: s.hist[t + '|' + k] });
+  for (const [m, v] of Object.entries(byM)) fs.writeFileSync(path.join(dir, m + '.json'), JSON.stringify(v));
+  fs.writeFileSync(path.join(DATA, 's', r.key + '.json'), JSON.stringify(s));
+
+  // 好價清單：出發日 14 天後，預設天數或特休時段，低於好價門檻
+  if (q && r.o.code === 'TPE') {
+    const cand = [];
+    for (let x = addDay(TODAY, 14); x <= HORIZON; x = addDay(x, 1)) {
+      const qq = rtQuote(r, x, d.defLen); if (qq && qq.p <= q[0]) cand.push({ dep: x, n: d.defLen, ...qq });
+    }
+    for (const [k, v] of Object.entries(s.rt)) { const [a, b] = k.split('|'); const p = minOf(v); if (a >= addDay(TODAY, 14) && p && p <= q[0]) cand.push({ dep: a, n: days(a, b) + 1, p, src: 'rt', at: v.at }); }
+    cand.sort((a, b) => a.p - b.p);
+    const seen = new Set();
+    for (const c of cand) { const mk = c.dep.slice(0, 7); if (seen.has(mk)) continue; seen.add(mk); summary.deals.push({ r: r.key, d: d.code, ...c, mid: q[2], off: Math.round((1 - c.p / q[2]) * 100) }); }
+  }
+}
+summary.deals.sort((a, b) => b.off - a.off); summary.deals = summary.deals.slice(0, 40);
+// 連假比價：每個連假 × 每個目的地
+for (const w of WINDOWS) {
+  const items = [];
+  for (const r of routes) {
+    if (r.o.code !== 'TPE' || w.len < r.d.minLen || (r.long && w.len < 7)) continue;
+    const qq = rtQuote(r, w.a, w.len); if (!qq) continue;
+    const q = summary.routes[r.key].q;
+    items.push({ d: r.d.code, ...qq, lvl: q ? (qq.p <= q[0] ? 0 : qq.p <= q[1] ? 1 : qq.p <= q[3] ? 2 : qq.p <= q[4] ? 3 : 4) : null });
+  }
+  items.sort((a, b) => a.p - b.p);
+  summary.windows.push({ ...w, items });
 }
 fs.writeFileSync(sumFile, JSON.stringify(summary));
-console.log('完成', summary.log.length ? summary.log.slice(0, 20) : '');
+console.log(`完成：好價 ${summary.deals.length} 筆，連假 ${summary.windows.length} 段；Apify 本月 $${usage.apUsd}`);
