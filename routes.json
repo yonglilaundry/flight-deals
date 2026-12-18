@@ -1,0 +1,506 @@
+{
+ "origins": [
+  {
+   "code": "TPE",
+   "name": "桃園",
+   "lat": 25.08,
+   "lon": 121.23,
+   "g": "TPE,TSA",
+   "tz": "Asia/Taipei"
+  },
+  {
+   "code": "RMQ",
+   "name": "台中",
+   "lat": 24.26,
+   "lon": 120.62,
+   "g": "RMQ",
+   "tz": "Asia/Taipei"
+  },
+  {
+   "code": "TNN",
+   "name": "台南",
+   "lat": 22.95,
+   "lon": 120.21,
+   "g": "TNN",
+   "tz": "Asia/Taipei"
+  },
+  {
+   "code": "KHH",
+   "name": "高雄",
+   "lat": 22.58,
+   "lon": 120.35,
+   "g": "KHH",
+   "tz": "Asia/Taipei"
+  }
+ ],
+ "dests": [
+  {
+   "code": "TYO",
+   "name": "東京",
+   "region": "jp",
+   "lat": 35.68,
+   "lon": 139.69,
+   "from": "all",
+   "g": "NRT,HND",
+   "lab": "r",
+   "tz": "Asia/Tokyo",
+   "minLen": 4,
+   "defLen": 5
+  },
+  {
+   "code": "UKB",
+   "name": "神戶",
+   "region": "jp",
+   "lat": 34.63,
+   "lon": 135.22,
+   "from": "all",
+   "g": "UKB",
+   "lab": "t",
+   "tz": "Asia/Tokyo",
+   "minLen": 4,
+   "defLen": 5
+  },
+  {
+   "code": "TOY",
+   "name": "富山",
+   "region": "jp",
+   "lat": 36.65,
+   "lon": 137.19,
+   "from": "all",
+   "g": "TOY",
+   "lab": "t",
+   "tz": "Asia/Tokyo",
+   "minLen": 5,
+   "defLen": 6
+  },
+  {
+   "code": "SPK",
+   "name": "北海道",
+   "region": "jp",
+   "lat": 42.78,
+   "lon": 141.69,
+   "from": "all",
+   "g": "CTS",
+   "lab": "l",
+   "tz": "Asia/Tokyo",
+   "minLen": 4,
+   "defLen": 5
+  },
+  {
+   "code": "FUK",
+   "name": "福岡",
+   "region": "jp",
+   "lat": 33.59,
+   "lon": 130.45,
+   "from": "all",
+   "g": "FUK",
+   "lab": "l",
+   "tz": "Asia/Tokyo",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "KMJ",
+   "name": "熊本",
+   "region": "jp",
+   "lat": 32.84,
+   "lon": 130.86,
+   "from": "all",
+   "g": "KMJ",
+   "lab": "r",
+   "tz": "Asia/Tokyo",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "KOJ",
+   "name": "鹿兒島",
+   "region": "jp",
+   "lat": 31.8,
+   "lon": 130.72,
+   "from": "all",
+   "g": "KOJ",
+   "lab": "bl",
+   "tz": "Asia/Tokyo",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "OKA",
+   "name": "沖繩",
+   "region": "jp",
+   "lat": 26.21,
+   "lon": 127.65,
+   "from": "all",
+   "g": "OKA",
+   "lab": "r",
+   "tz": "Asia/Tokyo",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "SEL",
+   "name": "首爾",
+   "region": "jp",
+   "lat": 37.46,
+   "lon": 126.44,
+   "from": "all",
+   "g": "ICN,GMP",
+   "lab": "l",
+   "tz": "Asia/Seoul",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "PUS",
+   "name": "釜山",
+   "region": "jp",
+   "lat": 35.18,
+   "lon": 128.94,
+   "from": "all",
+   "g": "PUS",
+   "lab": "t",
+   "tz": "Asia/Seoul",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "HKG",
+   "name": "香港",
+   "region": "sea",
+   "lat": 22.31,
+   "lon": 113.91,
+   "from": "all",
+   "g": "HKG",
+   "lab": "l",
+   "tz": "Asia/Hong_Kong",
+   "minLen": 3,
+   "defLen": 4
+  },
+  {
+   "code": "BKK",
+   "name": "曼谷",
+   "region": "sea",
+   "lat": 13.69,
+   "lon": 100.75,
+   "from": "all",
+   "g": "BKK,DMK",
+   "lab": "r",
+   "tz": "Asia/Bangkok",
+   "minLen": 4,
+   "defLen": 5
+  },
+  {
+   "code": "CNX",
+   "name": "清邁",
+   "region": "sea",
+   "lat": 18.77,
+   "lon": 98.96,
+   "from": "all",
+   "g": "CNX",
+   "lab": "r",
+   "tz": "Asia/Bangkok",
+   "minLen": 4,
+   "defLen": 5
+  },
+  {
+   "code": "SEA",
+   "name": "西雅圖",
+   "region": "na",
+   "lat": 47.45,
+   "lon": -122.31,
+   "from": "TPE",
+   "g": "SEA",
+   "lab": "b",
+   "tz": "America/Los_Angeles",
+   "minLen": 7,
+   "defLen": 8
+  },
+  {
+   "code": "YVR",
+   "name": "溫哥華",
+   "region": "na",
+   "lat": 49.19,
+   "lon": -123.18,
+   "from": "TPE",
+   "g": "YVR",
+   "lab": "t",
+   "tz": "America/Vancouver",
+   "minLen": 7,
+   "defLen": 8
+  },
+  {
+   "code": "LON",
+   "name": "倫敦",
+   "region": "eu",
+   "lat": 51.47,
+   "lon": -0.45,
+   "from": "TPE",
+   "g": "LHR,LGW",
+   "lab": "l",
+   "tz": "Europe/London",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "AMS",
+   "name": "阿姆斯特丹",
+   "region": "eu",
+   "lat": 52.31,
+   "lon": 4.76,
+   "from": "TPE",
+   "g": "AMS",
+   "lab": "t",
+   "tz": "Europe/Amsterdam",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "FRA",
+   "name": "法蘭克福",
+   "region": "eu",
+   "lat": 50.03,
+   "lon": 8.57,
+   "from": "TPE",
+   "g": "FRA",
+   "lab": "l",
+   "tz": "Europe/Berlin",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "PRG",
+   "name": "布拉格",
+   "region": "eu",
+   "lat": 50.1,
+   "lon": 14.26,
+   "from": "TPE",
+   "g": "PRG",
+   "lab": "t",
+   "tz": "Europe/Prague",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "VIE",
+   "name": "維也納",
+   "region": "eu",
+   "lat": 48.11,
+   "lon": 16.57,
+   "from": "TPE",
+   "g": "VIE",
+   "lab": "r",
+   "tz": "Europe/Vienna",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "MIL",
+   "name": "米蘭",
+   "region": "eu",
+   "lat": 45.63,
+   "lon": 8.72,
+   "from": "TPE",
+   "g": "MXP,LIN",
+   "lab": "l",
+   "tz": "Europe/Rome",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "MUC",
+   "name": "慕尼黑",
+   "region": "eu",
+   "lat": 48.35,
+   "lon": 11.79,
+   "from": "TPE",
+   "g": "MUC",
+   "lab": "b",
+   "tz": "Europe/Berlin",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "ROM",
+   "name": "羅馬",
+   "region": "eu",
+   "lat": 41.8,
+   "lon": 12.25,
+   "from": "TPE",
+   "g": "FCO",
+   "lab": "r",
+   "tz": "Europe/Rome",
+   "minLen": 8,
+   "defLen": 10
+  },
+  {
+   "code": "BNE",
+   "name": "布里斯本",
+   "region": "oc",
+   "lat": -27.38,
+   "lon": 153.12,
+   "from": "TPE",
+   "g": "BNE",
+   "lab": "r",
+   "tz": "Australia/Brisbane",
+   "minLen": 7,
+   "defLen": 8
+  },
+  {
+   "code": "SYD",
+   "name": "雪梨",
+   "region": "oc",
+   "lat": -33.94,
+   "lon": 151.18,
+   "from": "TPE",
+   "g": "SYD",
+   "lab": "r",
+   "tz": "Australia/Sydney",
+   "minLen": 7,
+   "defLen": 8
+  },
+  {
+   "code": "MEL",
+   "name": "墨爾本",
+   "region": "oc",
+   "lat": -37.67,
+   "lon": 144.84,
+   "from": "TPE",
+   "g": "MEL",
+   "lab": "l",
+   "tz": "Australia/Melbourne",
+   "minLen": 7,
+   "defLen": 8
+  },
+  {
+   "code": "AKL",
+   "name": "奧克蘭",
+   "region": "oc",
+   "lat": -37.01,
+   "lon": 174.79,
+   "from": "TPE",
+   "g": "AKL",
+   "lab": "l",
+   "tz": "Pacific/Auckland",
+   "minLen": 7,
+   "defLen": 8
+  }
+ ],
+ "regions": [
+  {
+   "id": "jp",
+   "name": "日本・韓國",
+   "bbox": [
+    118.5,
+    21.5,
+    147,
+    45.8
+   ]
+  },
+  {
+   "id": "sea",
+   "name": "港澳・東南亞",
+   "bbox": [
+    97,
+    10.5,
+    124,
+    27
+   ]
+  },
+  {
+   "id": "na",
+   "name": "北美",
+   "bbox": [
+    -131,
+    44.5,
+    -117,
+    51.5
+   ]
+  },
+  {
+   "id": "eu",
+   "name": "歐洲",
+   "bbox": [
+    -6,
+    40,
+    21,
+    55.5
+   ]
+  },
+  {
+   "id": "oc",
+   "name": "澳洲・紐西蘭",
+   "bbox": [
+    140,
+    -41,
+    179,
+    -24
+   ]
+  }
+ ],
+ "calendar": {
+  "holidays": [
+   "2027-01-01",
+   "2027-02-05",
+   "2027-02-08",
+   "2027-03-01",
+   "2027-04-05",
+   "2027-04-06",
+   "2027-04-30",
+   "2027-06-09",
+   "2027-09-15",
+   "2027-09-28",
+   "2027-10-11",
+   "2027-10-25",
+   "2027-12-24",
+   "2027-12-31"
+  ],
+  "trips": []
+ },
+ "serpPerDay": 8,
+ "serpMonthsAhead": 6,
+ "bdMonthly": 4500,
+ "fillDays": 92,
+ "apifyMonthlyUSD": 4.5,
+ "promo": [
+  {
+   "name": "華航會員日",
+   "day16": true
+  },
+  {
+   "name": "週年慶",
+   "from": "2026-12-10",
+   "to": "2026-12-18"
+  },
+  {
+   "name": "新春促銷（預估）",
+   "from": "2027-01-15",
+   "to": "2027-02-22"
+  },
+  {
+   "name": "TTE 旅展（預估）",
+   "from": "2027-05-14",
+   "to": "2027-05-31"
+  },
+  {
+   "name": "夏季旅展（預估）",
+   "from": "2027-07-05",
+   "to": "2027-08-07"
+  },
+  {
+   "name": "秋季促銷（預估）",
+   "from": "2027-09-06",
+   "to": "2027-09-26"
+  },
+  {
+   "name": "ITF 旅展（預估）",
+   "from": "2027-10-15",
+   "to": "2027-11-21"
+  },
+  {
+   "name": "週年慶（預估）",
+   "from": "2027-12-09",
+   "to": "2027-12-18"
+  }
+ ]
+}
