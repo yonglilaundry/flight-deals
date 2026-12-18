@@ -1,0 +1,37 @@
+{
+ "v": 5,
+ "at": "2026-12-18T09:20:43.325Z",
+ "hasKey": true,
+ "tests": [
+  {
+   "name": "只等待",
+   "status": 200,
+   "bytes": 251,
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a differ",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  },
+  {
+   "name": "universal_點出發日期",
+   "status": 400,
+   "bytes": 153,
+   "head": "{\"status\":\"failed\",\"message\":\"Validation failed, please see documentation for troubleshooting: https://help.decodo.com/docs/web-scraping-api-parameters\"}",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  },
+  {
+   "name": "xpath_點出發日期",
+   "status": 502,
+   "bytes": 2,
+   "head": "{}",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  }
+ ]
+}
