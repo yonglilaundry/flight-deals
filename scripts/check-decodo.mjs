@@ -1,36 +1,36 @@
-// Decodo 測試：試幾種參數，看哪種拿得到 Google 航班的完整 HTML（結果寫到 data/_check/decodo.json，不含金鑰）。金鑰在 GitHub 設定 DECODO_API
+// Decodo 測試：能不能拿到 Google 航班的價格月曆（日期方格／價格圖表／日期選擇器）。金鑰在 GitHub 設定 DECODO_API
 import fs from 'fs';
+import zlib from 'zlib';
 import { flightsUrl } from './tfs.mjs';
 const KEY = process.env.DECODO_API_KEY || '';
-const out = { v: 2, at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
-const url = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05', ret: '2027-03-09' });
+const out = { v: 3, at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
+const rtUrl = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05', ret: '2027-03-09' });
+const owUrl = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05' });
+const W = s => ({ type: 'wait', wait_time_s: s });
+const T = v => ({ type: 'text', value: v });
 const variants = [
-  { url, headless: 'html' },
-  { url, headless: 'html', geo: 'Taiwan' },
-  { url, headless: 'html', geo: 'United States' },
-  { url, geo: 'Taiwan' },
-  { url, js_render: true },
-  { url, render_js: true, country: 'tw' },
-  { url, proxy_pool: 'premium', headless: 'html' }
+  { name: '來回_日期方格', url: rtUrl, actions: [{ type: 'click', selector: T('日期方格'), timeout_s: 15 }, W(6)] },
+  { name: '來回_價格圖表', url: rtUrl, actions: [{ type: 'click', selector: T('價格圖表'), timeout_s: 15 }, W(6)] },
+  { name: '單程_點出發日', url: owUrl, actions: [{ type: 'click', selector: { type: 'css', value: 'input[aria-label*="出發"]' }, timeout_s: 15 }, W(6)] },
+  { name: '來回_抓月曆資料', url: rtUrl, actions: [{ type: 'fetch_resource', filter: 'GetCalendar', on_error: 'skip' }] }
 ];
-for (const body of variants) {
-  const t = { body: Object.keys(body).filter(k => k !== 'url').map(k => k + '=' + body[k]).join(',') || '(只有 url)' };
+fs.mkdirSync('data/_check', { recursive: true });
+for (const v of variants) {
+  const t = { name: v.name };
   try {
-    const r = await fetch('https://data.decodo.com/v1/scrape', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+    const r = await fetch('https://data.decodo.com/v1/scrape', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify({ url: v.url, headless: 'html', browser_actions: v.actions }), signal: AbortSignal.timeout(180000) });
     t.status = r.status;
-    const txt = await r.text(); t.bytes = txt.length;
-    let html = txt;
-    try {
-      const j = JSON.parse(txt); t.keys = Object.keys(j);
-      const walk = (o, p = '') => { for (const [k, v] of Object.entries(o || {})) { if (typeof v === 'string' && v.length > 1000) { t.contentField = (t.contentField || []).concat(p + k + ':' + v.length); html = v.length > html.length / 2 ? v : html; } else if (v && typeof v === 'object') walk(v, p + k + '.'); } };
-      walk(j); t.head = JSON.stringify(j).slice(0, 300);
-    } catch { t.head = txt.slice(0, 300); }
-    t.labels = (html.match(/新台幣起/g) || []).length + (html.match(/TWD/g) || []).length * 0;
-    t.title = (html.match(/<title>([^<]*)/) || [])[1];
+    const j = await r.json().catch(() => ({}));
+    const html = j?.results?.[0]?.content || JSON.stringify(j).slice(0, 2000);
+    t.bytes = html.length; t.head = html.slice(0, 200);
+    const labs = [...new Set([...html.matchAll(/aria-label="([^"]{4,300})"/g)].map(m => m[1]))];
+    t.priceLabels = labs.filter(l => /新台幣|\$|NT/.test(l) && !/搭乘/.test(l)).slice(0, 40);
+    t.flightLabels = labs.filter(l => /搭乘/.test(l)).length;
+    t.hasGrid = /日期方格|價格圖表/.test(html);
+    t.calendarHits = (html.match(/GetCalendar/g) || []).length;
+    fs.writeFileSync(`data/_check/dc-${v.name}.html.gz.b64`, zlib.gzipSync(html).toString('base64'));
   } catch (e) { t.error = e.message; }
   out.tests.push(t);
-  if (t.labels > 0) break;
 }
-fs.mkdirSync('data/_check', { recursive: true });
 fs.writeFileSync('data/_check/decodo.json', JSON.stringify(out, null, 1));
-console.log(JSON.stringify(out, null, 1));
+console.log(JSON.stringify(out, null, 1).slice(0, 4000));
