@@ -4,7 +4,15 @@ import { flightsUrl } from './tfs.mjs';
 const KEY = process.env.DECODO_API_KEY || '';
 const out = { at: new Date().toISOString(), hasKey: !!KEY, tests: [] };
 const url = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05', ret: '2027-03-09' });
-const variants = [{ url }, { url, format: 'html' }, { url, output_format: 'html', headless: 'html' }];
+const variants = [
+  { url, headless: 'html' },
+  { url, headless: 'html', geo: 'Taiwan' },
+  { url, headless: 'html', geo: 'United States' },
+  { url, geo: 'Taiwan' },
+  { url, js_render: true },
+  { url, render_js: true, country: 'tw' },
+  { url, proxy_pool: 'premium', headless: 'html' }
+];
 for (const body of variants) {
   const t = { body: Object.keys(body).filter(k => k !== 'url').map(k => k + '=' + body[k]).join(',') || '(只有 url)' };
   try {
