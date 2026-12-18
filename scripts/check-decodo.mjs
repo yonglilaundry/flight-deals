@@ -9,7 +9,6 @@ const owUrl = flightsUrl({ from: 'TPE', to: 'NRT,HND', dep: '2027-03-05' });
 const C = v => ({ type: 'css', value: v });
 const W = s => ({ type: 'wait', wait_time_s: s });
 const T = v => ({ type: 'text', value: v });
-const C = v => ({ type: 'css', value: v });
 const variants = [
   { name: '只等待', url: rtUrl, actions: [W(3)] },
   { name: 'universal_點出發日期', url: rtUrl, extra: { target: 'universal' }, actions: [{ type: 'click', selector: C('[aria-label*="出發日期"]'), on_error: 'skip' }, W(6)] },
