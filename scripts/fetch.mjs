@@ -213,19 +213,19 @@ if (APIFY) {
   for (const r of routes) {
     if (r.o.code !== 'TPE') continue;
     const s = S[r.key];
-    for (const dir of ['aout', 'ain']) {
-      // 以月為單位，找最久沒補的月份
-      for (let a = addDay(TODAY, NEAR); a <= HORIZON;) {
-        const mEnd = addDay(addDay(a.slice(0, 8) + '01', 40).slice(0, 8) + '01', -1);
-        const b = mEnd < HORIZON ? mEnd : HORIZON, span = days(a, b) + 1;
-        const have = Object.entries(s[dir]).filter(([k]) => k >= a && k <= b);
-        const ag = have.length ? Math.max(...have.map(([, v]) => days(v.at, TODAY))) : 999;
-        if (ag >= 21 || have.length < span * .8) tasks.push({ r, dir, a, span, score: (have.length ? ag : 500) + Math.random() });
-        a = addDay(b, 1);
-      }
+    // 以月為單位；去程、回程同一個月的分數相同，會排在一起一次補完
+    for (let a = addDay(TODAY, NEAR); a <= HORIZON;) {
+      const mEnd = addDay(addDay(a.slice(0, 8) + '01', 40).slice(0, 8) + '01', -1);
+      const b = mEnd < HORIZON ? mEnd : HORIZON, span = days(a, b) + 1;
+      const cov = dir => Object.entries(s[dir]).filter(([k]) => k >= a && k <= b);
+      const ag = dir => { const h = cov(dir); return h.length ? Math.max(...h.map(([, v]) => days(v.at, TODAY))) : 999; };
+      const need = Math.max(ag('aout'), ag('ain'));
+      const thin = cov('aout').length < span * .8 || cov('ain').length < span * .8;
+      if (need >= 21 || thin) for (const dir of ['aout', 'ain']) tasks.push({ r, dir, a, span, score: need + (thin ? 500 : 0) });
+      a = addDay(b, 1);
     }
   }
-  tasks.sort((x, y) => y.score - x.score);
+  tasks.sort((x, y) => y.score - x.score || (x.r.key < y.r.key ? -1 : x.r.key > y.r.key ? 1 : 0) || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0) || (x.dir === 'aout' ? -1 : 1));
   const ACTOR = 'lergassy~google-flights-scraper';
   for (const t of tasks) {
     if (rows < t.span || Date.now() - T0 > APIFY_LIMIT) break;
