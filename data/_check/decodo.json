@@ -1,0 +1,68 @@
+{
+ "v": 3,
+ "at": "2026-12-18T09:11:29.900Z",
+ "hasKey": true,
+ "tests": [
+  {
+   "name": "來回_日期方格",
+   "status": 200,
+   "bytes": 251,
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a differ",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  },
+  {
+   "name": "來回_價格圖表",
+   "status": 200,
+   "bytes": 251,
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a differ",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  },
+  {
+   "name": "單程_點出發日",
+   "status": 200,
+   "bytes": 251,
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a differ",
+   "priceLabels": [],
+   "flightLabels": 0,
+   "hasGrid": false,
+   "calendarHits": 0
+  },
+  {
+   "name": "來回_抓月曆資料",
+   "status": 200,
+   "bytes": 2980079,
+   "head": "<!DOCTYPE html><html lang=\"zh-TW\" dir=\"ltr\"><head><script src=\"https://www.gstatic.com/_/mss/boq-travel/_/js/k=boq-travel.FlightsFrontendUi_desktop_ms.zh_TW.Ie_LvpyeI8w.2021.O/ck=boq-travel.FlightsFro",
+   "priceLabels": [
+    "9142 新台幣",
+    "9650 新台幣",
+    "10309 新台幣",
+    "10543 新台幣",
+    "10572 新台幣",
+    "10809 新台幣",
+    "11261 新台幣",
+    "11723 新台幣",
+    "11768 新台幣",
+    "12040 新台幣",
+    "12513 新台幣",
+    "13900 新台幣",
+    "14194 新台幣",
+    "14480 新台幣",
+    "14542 新台幣",
+    "14575 新台幣",
+    "14719 新台幣",
+    "14720 新台幣",
+    "15500 新台幣",
+    "17028 新台幣"
+   ],
+   "flightLabels": 25,
+   "hasGrid": false,
+   "calendarHits": 0
+  }
+ ]
+}
