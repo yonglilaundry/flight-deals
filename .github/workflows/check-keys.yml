@@ -21,7 +21,7 @@ jobs:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           BRIGHTDATA_API_KEY: ${{ secrets.BRIGHTDATA_API_KEY }}
           BRIGHTDATA_ZONE: ${{ secrets.BRIGHTDATA_ZONE }}
-          DECODO_API_KEY: ${{ secrets.DECODO_API_KEY }}
+          DECODO_API_KEY: ${{ secrets.DECODO_API }}
         run: node scripts/check-decodo.mjs
       - run: |
           git config user.name "機票雷達"

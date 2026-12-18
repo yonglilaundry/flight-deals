@@ -1,4 +1,4 @@
-// Decodo 測試：試幾種參數，看哪種拿得到 Google 航班的完整 HTML（結果寫到 data/_check/decodo.json，不含金鑰）
+// Decodo 測試：試幾種參數，看哪種拿得到 Google 航班的完整 HTML（結果寫到 data/_check/decodo.json，不含金鑰）。金鑰在 GitHub 設定 DECODO_API
 import fs from 'fs';
 import { flightsUrl } from './tfs.mjs';
 const KEY = process.env.DECODO_API_KEY || '';
