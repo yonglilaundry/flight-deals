@@ -44,14 +44,14 @@ button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid var(
 header{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 header .wrap{display:flex;align-items:center;gap:10px 18px;min-height:64px;flex-wrap:wrap;padding-block:8px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px;white-space:nowrap}
-.blob{width:34px;height:34px;border-radius:52% 48% 46% 54%/55% 50% 50% 45%;background:linear-gradient(140deg,#f2b25c,#b8690f);flex:none}
+.logo{width:46px;height:46px;flex:none;border-radius:50%;object-fit:cover;-webkit-mask-image:radial-gradient(closest-side,#000 70%,rgb(0 0 0/.55) 86%,transparent 100%);mask-image:radial-gradient(closest-side,#000 70%,rgb(0 0 0/.55) 86%,transparent 100%)}
 nav.seg{margin-left:auto}
 nav.seg button{min-height:40px;padding:0 16px}
 .info{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--sub);font:700 17px/1 inherit;font-family:inherit;cursor:pointer;flex:none}
 @media(max-width:640px){nav.seg{order:3;margin:0;width:100%;justify-content:space-between}nav.seg button{flex:1;padding:0 6px}.info{margin-left:auto}}
 </style>
 <header><div class="wrap">
-  <div class="brand"><span class="blob"></span>機票雷達</div>
+  <div class="brand"><img class="logo" src="icons/icon-192.png?v=2" alt="" width="46" height="46">機票雷達</div>
   <nav class="seg" role="tablist" aria-label="分頁">
     <button role="tab" data-v="radar">查價</button>
     <button role="tab" data-v="leave">特休攻略</button>
