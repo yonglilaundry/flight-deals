@@ -16,8 +16,17 @@ export async function runBD(ctx) {
   const cap = R.bdMonthly || 4500;
   const promo = ctx.promoToday;
   const daily = Math.min(cap - bd.used + bd.dayUsed, Math.floor((cap - bd.used + bd.dayUsed) / daysLeft * (promo ? 2.5 : 1)));
-  let budget = Math.max(0, Math.min(+(process.env.BD_MAX || 1e9), daily - bd.dayUsed));
-  console.log(`Bright Data：本月已用 ${bd.used}/${cap}，今天配額 ${daily}，今天已用 ${bd.dayUsed}，這次可用 ${budget}`);
+  let bdLeft = Math.max(0, Math.min(+(process.env.BD_MAX || 1e9), KEY ? daily - bd.dayUsed : 0));
+  console.log(`Bright Data：本月已用 ${bd.used}/${cap}，今天配額 ${daily}，今天已用 ${bd.dayUsed}，這次可用 ${bdLeft}`);
+  // Decodo（每月免費 5 美元）：同樣平均分到月底
+  const dc = summary.dc && summary.dc.month === month ? summary.dc : { month, used: 0 };
+  if (dc.day !== TODAY) { dc.day = TODAY; dc.dayUsed = 0; }
+  summary.dc = dc;
+  const dcCap = R.decodoMonthly || 2500;
+  const dcDaily = Math.min(dcCap - dc.used + dc.dayUsed, Math.floor((dcCap - dc.used + dc.dayUsed) / daysLeft * (promo ? 2.5 : 1)));
+  let dcLeft = ctx.DECODO ? Math.max(0, dcDaily - dc.dayUsed) : 0;
+  if (ctx.DECODO) console.log(`Decodo：本月已用 ${dc.used}/${dcCap}，這次可用 ${dcLeft}`);
+  let budget = bdLeft + dcLeft;
   if (budget < 2) return;
 
   // ---- 產生候選行程 ----
@@ -91,20 +100,37 @@ export async function runBD(ctx) {
   }
 
   // ---- 呼叫 ----
+  const fetchBD = async (q) => {
+    bdLeft--; bd.used++; bd.dayUsed++;
+    const r = await fetch('https://api.brightdata.com/request', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zone: ZONE, url: flightsUrl(q), format: 'raw' }), signal: AbortSignal.timeout(90000)
+    });
+    if (!r.ok) { summary.log.push(`BD ${r.status}`); return ''; }
+    return r.text();
+  };
+  const fetchDC = async (q) => {
+    dcLeft--; dc.used++; dc.dayUsed++;
+    const r = await fetch('https://data.decodo.com/v1/scrape', {
+      method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + ctx.DECODO },
+      body: JSON.stringify({ url: flightsUrl(q), headless: 'html' }), signal: AbortSignal.timeout(120000)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 402 || r.status === 403) { dcLeft = 0; summary.log.push('Decodo 額度用完或被拒：' + r.status); }
+    return j?.results?.[0]?.content || '';
+  };
+  let flip = 0;
   const call = async (q) => {
-    for (let t = 0; t < 3 && budget > 0; t++) {
-      budget--; bd.used++; bd.dayUsed++;
+    for (let t = 0; t < 3; t++) {
+      const useDC = dcLeft > 0 && (bdLeft <= 0 || (flip++ % 2 === 0));
+      if (!useDC && bdLeft <= 0) return null;
+      budget = bdLeft + dcLeft;
       try {
-        const r = await fetch('https://api.brightdata.com/request', {
-          method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ zone: ZONE, url: flightsUrl(q), format: 'raw' }), signal: AbortSignal.timeout(90000)
-        });
-        if (!r.ok) { summary.log.push(`BD ${r.status}`); await sleep(2000); continue; }
-        const html = await r.text();
-        const list = parseLabels(html);
+        const html = useDC ? await fetchDC(q) : await fetchBD(q);
+        const list = html ? parseLabels(html) : [];
         if (list.length) return list;
-      } catch (e) { summary.log.push('BD ' + e.message); }
-      await sleep(1500);
+      } catch (e) { summary.log.push((useDC ? 'Decodo ' : 'BD ') + e.message); }
+      await sleep(1000);
     }
     return null;
   };
@@ -121,7 +147,7 @@ export async function runBD(ctx) {
 
   let done = 0, i = 0;
   const worker = async () => {
-    while (i < picked.length && budget > 0) {
+    while (i < picked.length && bdLeft + dcLeft > 0) {
       const c = picked[i++]; const s = c.s;
       const og = s.o.g, dg = s.d.g;
       const out = await call({ from: og, to: dg, dep: c.dep, ret: c.ret });
@@ -134,7 +160,7 @@ export async function runBD(ctx) {
         done++;
       }
       const ib = s.rt.inb[c.ret];
-      if (!c.fillOnly && budget > 0 && (!ib || daysBetween(ib.at, TODAY) >= 3)) {
+      if (!c.fillOnly && bdLeft + dcLeft > 0 && (!ib || daysBetween(ib.at, TODAY) >= 3)) {
         const back = await call({ from: dg, to: og, dep: c.ret });
         if (back) s.rt.inb[c.ret] = { at: TODAY, list: norm(back, c.ret) };
       }
@@ -142,5 +168,5 @@ export async function runBD(ctx) {
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
-  console.log(`Bright Data 完成 ${done} 組，本月已用 ${bd.used}`);
+  console.log(`完成 ${done} 組；Bright Data 本月 ${bd.used}，Decodo 本月 ${dc.used}`);
 }

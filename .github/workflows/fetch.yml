@@ -27,6 +27,7 @@ jobs:
           BRIGHTDATA_API_KEY: ${{ secrets.BRIGHTDATA_API_KEY }}
           BRIGHTDATA_ZONE: ${{ secrets.BRIGHTDATA_ZONE }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          DECODO_API_KEY: ${{ secrets.DECODO_API }}
         run: node scripts/fetch.mjs
       - name: 存檔
         run: |

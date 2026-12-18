@@ -14,6 +14,7 @@ const TP = process.env.TRAVELPAYOUTS_TOKEN || '';
 const SERP = process.env.SERPAPI_KEY || '';
 const BDKEY = process.env.BRIGHTDATA_API_KEY || '', BDZONE = process.env.BRIGHTDATA_ZONE || '';
 const APIFY = process.env.APIFY_TOKEN || '';
+const DECODO = process.env.DECODO_API_KEY || '';
 const MONTHS = +(process.env.MONTHS || 12);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -27,7 +28,7 @@ for (let i = 0; i < MONTHS; i++) {
   months.push(`${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}`);
 }
 
-if (!TP && !SERP && !BDKEY && !APIFY) {
+if (!TP && !SERP && !BDKEY && !APIFY && !DECODO) {
   console.log('還沒有設定任何查價金鑰，這次不查價。');
   process.exit(0);
 }
@@ -39,7 +40,8 @@ const fresh = !!summary.sample; // 範例資料不保留
 const prevSerp = (!fresh && summary.serp && summary.serp.date === TODAY) ? summary.serp : { date: TODAY, used: 0 };
 const prevBD = fresh ? null : summary.bd;
 const prevAP = fresh ? null : summary.apify;
-summary = { updated: new Date().toISOString(), sample: false, sources: [], routes: {}, log: [], serp: prevSerp, bd: prevBD, apify: prevAP, promoToday: null };
+const prevDC = fresh ? null : summary.dc;
+summary = { updated: new Date().toISOString(), sample: false, sources: [], routes: {}, log: [], serp: prevSerp, bd: prevBD, apify: prevAP, dc: prevDC, promoToday: null };
 
 const routes = [];
 for (const d of R.dests) for (const o of R.origins) {
@@ -185,9 +187,10 @@ if (TP) {
   }
 }
 
-if (BDKEY && BDZONE) {
-  summary.sources.push('brightdata');
-  await runBD({ R, store, summary, TODAY, addDay, daysBetween, isOff, KEY: BDKEY, ZONE: BDZONE, promoToday });
+if ((BDKEY && BDZONE) || DECODO) {
+  if (BDKEY) summary.sources.push('brightdata');
+  if (DECODO) summary.sources.push('decodo');
+  await runBD({ R, store, summary, TODAY, addDay, daysBetween, isOff, KEY: BDKEY, ZONE: BDZONE, DECODO, promoToday });
 }
 
 if (APIFY) {
