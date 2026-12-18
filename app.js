@@ -96,16 +96,13 @@ function renderTop() {
   $('origs').innerHTML = R.origins.map(o => `<button data-o="${o.code}" aria-pressed="${st.orig === o.code}">${o.name}</button>`).join('');
   $('fCI').setAttribute('aria-pressed', st.ci); $('fDir').setAttribute('aria-pressed', st.dir);
   const ms = months(); if (!ms.includes(st.month)) st.month = ms[0];
-  // 地圖：每個月顯示這個地區最便宜的價格；月曆：顯示這條航線每個月的價格
-  $('mrow').innerHTML = ms.map((m, i) => {
-    let p = null, lv = null;
-    if (st.dest) { p = monthPrice(st.dest, m); lv = level(keyOf(st.dest), p); }
-    else for (const d of R.dests) if (d.region === st.region && avail(d)) { const x = monthPrice(d.code, m); if (x && (p == null || x < p)) { p = x; lv = level(keyOf(d.code), x); } }
-    const yr = i === 0 || m.endsWith('-01') ? `<i>${m.slice(0, 4)}</i>` : '';
-    return `<button data-m="${m}" aria-pressed="${st.month === m}">${yr}<b>${+m.slice(5)}月</b><small>${p ? money(p) : '—'}</small>${lv === 0 ? '<em>★</em>' : ''}</button>`;
-  }).join('');
-  const sel = $('mrow').querySelector('[aria-pressed=true]');
-  if (sel) $('mrow').scrollTo({ left: sel.offsetLeft - $('mrow').clientWidth / 2 + sel.clientWidth / 2, behavior: 'smooth' });
+  // 換月份：‹ 3 月 ›，下面小字是這個月最低價
+  const mi = ms.indexOf(st.month);
+  let p = null;
+  if (st.dest) p = monthPrice(st.dest, st.month);
+  else for (const d of R.dests) if (d.region === st.region && avail(d)) { const x = monthPrice(d.code, st.month); if (x && (p == null || x < p)) p = x; }
+  const html = `<button data-mv="-1" aria-label="上個月"${mi <= 0 ? ' disabled' : ''}>‹</button><b>${st.month.slice(0, 4)} 年 ${+st.month.slice(5)} 月<small>${p ? `最低 ${money(p)} 元` : '還沒查到價格'}</small></b><button data-mv="1" aria-label="下個月"${mi >= ms.length - 1 ? ' disabled' : ''}>›</button>`;
+  document.querySelectorAll('[data-mnav]').forEach(el => { el.innerHTML = html; });
   const u = SUM?.updated ? new Date(SUM.updated) : null;
   $('status').textContent = u ? `${u.getMonth() + 1}/${u.getDate()} ${p2(u.getHours())}:${p2(u.getMinutes())} 更新・每天清晨自動查價` : '還沒有價格資料';
 }
@@ -142,7 +139,7 @@ async function renderStage() {
   const d = destOf(st.dest);
   if (!avail(d)) { st.orig = 'TPE'; renderTop(); }
   const key = keyOf(st.dest), o = origOf(st.orig);
-  $('calTitle').innerHTML = `<span class="nw">${o.name} → ${d.name}</span><span class="nw">${+st.month.slice(5)} 月</span>`;
+  $('calTitle').textContent = `${o.name} → ${d.name}`;
   const mn = d.minLen || 3; if (st.len < mn) st.len = d.defLen || mn;
   const P = await route(key);
   const [y, m] = st.month.split('-').map(Number), first = `${st.month}-01`, nd = new Date(y, m, 0).getDate();
@@ -331,13 +328,28 @@ function openDay(code, dep, n) {
   renderStage().then(() => showDay(dep));
 }
 
+/* ---------- 換月份（箭頭、左右滑） ---------- */
+function moveMonth(step) {
+  const ms = months(), i = ms.indexOf(st.month) + step;
+  if (i < 0 || i >= ms.length) return;
+  st.month = ms[i]; st.pick = null; save();
+  renderStage().then(() => { const el = st.dest ? $('grid') : $('plist'); el.classList.remove('inL', 'inR'); void el.offsetWidth; el.classList.add(step > 0 ? 'inL' : 'inR'); });
+}
+let touch = null;
+document.addEventListener('touchstart', e => { const el = e.target.closest('.swipe'); touch = el && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!touch) return; const t = e.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y; touch = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped = Date.now(); moveMonth(dx < 0 ? 1 : -1); }
+}, { passive: true });
+let swiped = 0;
+
 /* ---------- 事件 ---------- */
 const refresh = () => { save(); renderStage(); };
 $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
 window.addEventListener('hashchange', showView);
 document.addEventListener('click', e => {
-  const t = e.target.closest('button'); if (!t) return;
+  const t = e.target.closest('button'); if (!t || Date.now() - swiped < 400) return;
   const ds = t.dataset;
   if (ds.v) { if (location.hash === '#' + ds.v) showView(); else location.hash = ds.v; }
   else if (t.id === 'infoBtn') showInfo();
@@ -346,7 +358,7 @@ document.addEventListener('click', e => {
   else if (t.id === 'fDir') { st.dir = !st.dir; refresh(); }
   else if (t.id === 'back') { st.dest = null; st.pick = null; refresh(); }
   else if (ds.o) { st.orig = ds.o; Object.keys(cache).forEach(k => delete cache[k]); refresh(); }
-  else if (ds.m) { st.month = ds.m; refresh(); }
+  else if (ds.mv) moveMonth(+ds.mv);
   else if (ds.r) { st.region = ds.r; refresh(); }
   else if (ds.d) { const d = destOf(ds.d); st.dest = d.code; st.pick = null; st.len = d.defLen || st.len; if (ds.jm) st.month = ds.jm; if (!avail(d)) st.orig = 'TPE'; refresh(); $('v-radar').scrollIntoView({ block: 'start' }); }
   else if (ds.n) { st.len = +ds.n; save(); renderStage(); }

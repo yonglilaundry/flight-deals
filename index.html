@@ -16,8 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fffaf3,#1a130d);--card:light-dark(#fffdf9,#241a12);--ink:light-dark(#1e1a17,#f6eadb);--sub:light-dark(#6b5f55,#c9b8a6);--brown:light-dark(#8a5200,#e8a24a);--onbrown:light-dark(#fff,#1a130d);--peach:light-dark(#ffdfbf,#4a3220);--pink:light-dark(#f3ddd3,#3a2a20);--line:light-dark(#efe4d8,#3a2c20);--hl:light-dark(#ffd9ad,#6b4517);--land:light-dark(#f1e2cf,#3a2b1e);--sea:light-dark(#fbf1e4,#1f1711);--good:light-dark(#2f7d4f,#6fd19a);--bad:light-dark(#b4411c,#ff9a74);--l0:light-dark(#8a5200,#e8a24a);--t0:light-dark(#fff,#1a130d);--l1:light-dark(#c98a3d,#b07128);--t1:light-dark(#fff,#1a130d);--l2:light-dark(#ffdfbf,#5a3c22);--t2:var(--ink);--l3:light-dark(#f3ddd3,#3a2a20);--t3:var(--ink);--l4:light-dark(#f4eee7,#2a2019);--t4:var(--sub)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#fffaf3,#1a130d);--card:light-dark(#fffdf9,#241a12);--ink:light-dark(#1e1a17,#f6eadb);--sub:light-dark(#6b5f55,#c9b8a6);--brown:light-dark(#8a5200,#e8a24a);--onbrown:light-dark(#fff,#1a130d);--peach:light-dark(#ffdfbf,#4a3220);--pink:light-dark(#f3ddd3,#3a2a20);--line:light-dark(#efe4d8,#3a2c20);--hl:light-dark(#ffd9ad,#6b4517);--land:light-dark(#f1e2cf,#3a2b1e);--sea:light-dark(#fbf1e4,#1f1711);--good:light-dark(#2f7d4f,#6fd19a);--bad:light-dark(#b4411c,#ff9a74);--l0:light-dark(#8a5200,#e8a24a);--t0:light-dark(#fff,#1a130d);--l1:light-dark(#c98a3d,#b07128);--t1:light-dark(#fff,#1a130d);--l2:light-dark(#ffdfbf,#5a3c22);--t2:var(--ink);--l3:light-dark(#f3ddd3,#3a2a20);--t3:var(--ink);--l4:light-dark(#f4eee7,#2a2019);--t4:var(--sub)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
 h1,h2,h3,p{margin:0}
@@ -78,15 +77,14 @@ nav.seg button{min-height:40px;padding:0 16px}
 .filters{justify-content:space-between}
 .tgs{display:flex;gap:8px}
 .tg{min-height:40px;padding:0 13px;font-size:14px}
-.mrow{display:flex;gap:6px;overflow-x:auto;padding:8px 2px 6px;scrollbar-width:none;scroll-behavior:smooth}
-.mrow::-webkit-scrollbar{display:none}
-.mrow button{flex:1 0 74px;position:relative;min-height:68px;border-radius:16px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:16px 4px 6px}
-.mrow button b{font-size:17px;font-weight:900;line-height:1}
-.mrow button small{display:flex;align-items:center;gap:4px;font:500 12px/1 "JetBrains Mono",monospace;color:var(--sub);white-space:nowrap}
-.mrow button i{position:absolute;top:4px;left:0;right:0;text-align:center;font:500 9px/1 inherit;font-style:normal;color:var(--sub)}
-.mrow button em{position:absolute;top:2px;right:7px;font-style:normal;font-size:12px;color:var(--brown)}
-.mrow button[aria-pressed=true]{background:var(--brown);border-color:var(--brown);color:var(--onbrown)}
-.mrow button[aria-pressed=true] small,.mrow button[aria-pressed=true] i,.mrow button[aria-pressed=true] em{color:var(--onbrown)}
+.mnav{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0 4px}
+.mnav b{min-width:8.5em;text-align:center;font-size:clamp(18px,2.6vw,22px);font-weight:900;white-space:nowrap}
+.mnav b small{display:block;font:500 12px/1.4 "Noto Sans TC",sans-serif;color:var(--sub)}
+.mnav button{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--brown);font:700 24px/1 inherit;font-family:inherit;cursor:pointer;display:grid;place-items:center;padding:0 0 3px}
+.mnav button:disabled{opacity:.3;cursor:default}
+@keyframes inL{from{opacity:.2;transform:translateX(36px)}}@keyframes inR{from{opacity:.2;transform:translateX(-36px)}}
+.inL{animation:inL .22s ease-out}.inR{animation:inR .22s ease-out}
+.swipe{touch-action:pan-y}
 @media(max-width:640px){.filters{gap:8px}.filters .seg{width:100%}.filters .seg button{flex:1;padding:0 6px}.tgs{width:100%}.tg{flex:1;justify-content:center}}
 </style>
 <section id="v-radar">
@@ -95,7 +93,6 @@ nav.seg button{min-height:40px;padding:0 16px}
     <div class="seg" id="origs" role="group" aria-label="出發地"></div>
     <div class="tgs"><button class="tg" id="fCI" aria-pressed="false"><i></i>只看華航</button><button class="tg" id="fDir" aria-pressed="false"><i></i>只看直飛</button></div>
   </div>
-  <div class="mrow" id="mrow" role="group" aria-label="月份"></div>
   <p class="status" id="status">載入中…</p>
 
   <style>
@@ -130,9 +127,10 @@ nav.seg button{min-height:40px;padding:0 16px}
   </style>
   <div class="card stage-map" id="stageMap">
     <div class="top"><div class="seg" id="regions" role="group" aria-label="地區"></div></div>
+    <div class="mnav" data-mnav></div>
     <div class="mapgrid">
       <div class="map" id="map"></div>
-      <div class="plist" id="plist"></div>
+      <div class="plist swipe" id="plist"></div>
     </div>
   </div>
 
@@ -176,9 +174,10 @@ nav.seg button{min-height:40px;padding:0 16px}
       <button class="back" id="back">← 回地圖</button>
       <h2 id="calTitle"></h2>
     </div>
+    <div class="mnav" data-mnav></div>
     <div class="lenrow"><span class="note">玩幾天</span><div class="lens" id="lens" role="group" aria-label="旅行天數"></div></div>
-    <p class="note calsub">每格是「這天出發、玩幾天」的來回價，點一天看班次。</p>
-    <div class="grid" id="grid"></div>
+    <p class="note calsub">每格是「這天出發、玩幾天」的來回價，點一天看班次，左右滑換月份。</p>
+    <div class="grid swipe" id="grid"></div>
     <div class="legend" id="legend"></div>
   </div>
 </section>
@@ -268,7 +267,7 @@ details.more[open] summary::before{content:"－ "}
 </style>
 <div class="sheet" id="sheet" hidden><div class="box" role="dialog" aria-modal="true" aria-label="詳細資訊"><button class="x" id="closeSheet" aria-label="關閉">✕</button><div id="sheetBody"></div></div></div>
 
-<script src="promo-data.js?v=202612190014"></script>
-<script src="app.js?v=202612190014"></script>
+<script src="promo-data.js?v=202612190024"></script>
+<script src="app.js?v=202612190024"></script>
 </body>
 </html>
