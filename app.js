@@ -46,7 +46,8 @@ function goodWins(maxLeave) {
 }
 
 /* ---------- 好價程度 ---------- */
-const LV = [['#1f7a4d', '#fff', '好價'], ['#7cc79a', '#10331f', '便宜'], ['#f6d36b', '#3d2c00', '一般'], ['#f2a057', '#3d1d00', '偏貴'], ['#d9534f', '#fff', '貴']];
+// 同一套暖棕色系：越便宜顏色越深
+const LV = ['好價', '便宜', '一般', '偏貴', '貴'].map((n, i) => [`var(--l${i})`, `var(--t${i})`, n]);
 const qOf = key => SUM?.routes?.[key]?.q || null;
 function level(key, p, n) {
   let q = qOf(key); if (!q || p == null) return null;
@@ -101,7 +102,7 @@ function renderTop() {
     if (st.dest) { p = monthPrice(st.dest, m); lv = level(keyOf(st.dest), p); }
     else for (const d of R.dests) if (d.region === st.region && avail(d)) { const x = monthPrice(d.code, m); if (x && (p == null || x < p)) { p = x; lv = level(keyOf(d.code), x); } }
     const yr = i === 0 || m.endsWith('-01') ? `<i>${m.slice(0, 4)}</i>` : '';
-    return `<button data-m="${m}" aria-pressed="${st.month === m}">${yr}<b>${+m.slice(5)}月</b><small>${p ? `<s style="background:${lv == null ? 'var(--sub)' : LV[lv][0]}"></s>${money(p)}` : '—'}</small>${lv === 0 ? '<em>★</em>' : ''}</button>`;
+    return `<button data-m="${m}" aria-pressed="${st.month === m}">${yr}<b>${+m.slice(5)}月</b><small>${p ? money(p) : '—'}</small>${lv === 0 ? '<em>★</em>' : ''}</button>`;
   }).join('');
   const sel = $('mrow').querySelector('[aria-pressed=true]');
   if (sel) $('mrow').scrollTo({ left: sel.offsetLeft - $('mrow').clientWidth / 2 + sel.clientWidth / 2, behavior: 'smooth' });
@@ -123,13 +124,11 @@ function renderMap() {
   const pct = ([x, y]) => `left:${(x / g.w * 100).toFixed(2)}%;top:${(y / g.h * 100).toFixed(2)}%`;
   const orgs = ['jp', 'sea'].includes(st.region) ? R.origins.map(o => g.pins[o.code] ? `<div class="org${o.code === st.orig ? ' on' : ''}" style="${pct(g.pins[o.code])}"><i></i></div>` : '').join('') : '';
   $('map').innerHTML = `<svg viewBox="0 0 ${g.w} ${g.h}" aria-hidden="true"><path d="${g.d}"/></svg>${orgs}` + rows.map(({ d, p, lv }) => {
-    const c = lv == null ? null : LV[lv];
-    return `<div class="pin${lv === 0 ? ' star' : ''}" data-l="${d.lab}" style="${pct(g.pins[d.code])}"><button class="dot" data-d="${d.code}" aria-label="${d.name}" style="${c ? `background:${c[0]}` : ''}"></button><span class="lb" style="${c ? `background:${c[0]};color:${c[1]};border-color:${c[0]}` : ''}">${lv === 0 ? '★ ' : ''}${esc(d.name)} ${p ? money(p) : ''}</span></div>`;
+    return `<div class="pin${lv === 0 ? ' star' : ''}" data-l="${d.lab}" style="${pct(g.pins[d.code])}"><button class="dot" data-d="${d.code}" aria-label="${d.name}"></button><span class="lb">${lv === 0 ? '★ ' : ''}${esc(d.name)} ${p ? money(p) : ''}</span></div>`;
   }).join('');
   rows.sort((a, b) => (a.p ?? (a.alt ? 1e8 + a.alt.p : 1e9)) - (b.p ?? (b.alt ? 1e8 + b.alt.p : 1e9)));
   $('plist').innerHTML = `<p class="hd">${+st.month.slice(5)} 月最低來回價・點了看每天價格</p>` + rows.map(({ d, p, lv, alt }) => {
-    const c = lv == null ? 'var(--line)' : LV[lv][0];
-    return `<button data-d="${d.code}"${alt ? ` data-jm="${alt.m}"` : ''} style="border-left-color:${c}"><span>${lv === 0 ? '<em>★</em>' : ''}${esc(d.name)}</span><b class="${p ? '' : 'dim'}">${!avail(d) ? '只有桃園出發' : p ? money(p) : alt ? `${+alt.m.slice(5)}月 ${money(alt.p)}` : '查價中'}</b></button>`;
+    return `<button data-d="${d.code}"${alt ? ` data-jm="${alt.m}"` : ''}${lv === 0 ? ' class="good"' : ''}><span>${lv === 0 ? '<em>★</em>' : ''}${esc(d.name)}</span><b class="${p ? '' : 'dim'}">${!avail(d) ? '只有桃園出發' : p ? money(p) : alt ? `${+alt.m.slice(5)}月 ${money(alt.p)}` : '查價中'}</b></button>`;
   }).join('');
 }
 
@@ -271,7 +270,7 @@ async function showWin(a, len) {
   const b = addDay(a, len - 1), lv = leaveOf(a, b);
   openSheet(`<div class="dtop"><p class="note">${origOf(st.orig).name}出發</p><h2><span class="nw">${mdw(a)}～${mdw(b)}</span></h2><p class="note" style="margin-top:4px">連休 ${len} 天・${lv ? `請 ${lv} 天特休` : '不用請假'}</p></div><div id="wl" class="wl"><p class="note">讀取中…</p></div>`);
   const list = await winQuotes(a, len);
-  $('wl').innerHTML = list.length ? list.map(({ d, x, lv }) => `<button data-pd="${d.code}" data-pdep="${a}" data-pn="${len}" style="border-left-color:${lv == null ? 'var(--line)' : LV[lv][0]}"><span>${lv === 0 ? '<em>★</em>' : ''}${esc(d.name)}</span><span class="note">${lv == null ? '' : LV[lv][2]}</span><b class="mono">${x.src === 'rt' ? '● ' : ''}${money(x.p)}</b></button>`).join('') : '<p class="note">這段時間還沒查到價格。</p>';
+  $('wl').innerHTML = list.length ? list.map(({ d, x, lv }) => `<button data-pd="${d.code}" data-pdep="${a}" data-pn="${len}"${lv === 0 ? ' class="good"' : ''}><span>${lv === 0 ? '<em>★</em>' : ''}${esc(d.name)}</span><span class="note">${lv == null ? '' : LV[lv][2]}</span><b class="mono">${x.src === 'rt' ? '● ' : ''}${money(x.p)}</b></button>`).join('') : '<p class="note">這段時間還沒查到價格。</p>';
 }
 
 /* ---------- 其他分頁 ---------- */
@@ -302,7 +301,7 @@ const V = {
 async function fillCheap() {
   for (const el of document.querySelectorAll('.cheap[data-ca]')) {
     const list = await winQuotes(el.dataset.ca, +el.dataset.cl);
-    el.innerHTML = list.length ? `最便宜：${list.slice(0, 3).map(({ d, x, lv }) => `<b style="color:${lv != null && lv <= 1 ? 'var(--good)' : 'inherit'}">${esc(d.name)} ${money(x.p)}</b>`).join('、')}` : '';
+    el.innerHTML = list.length ? `最便宜：${list.slice(0, 3).map(({ d, x, lv }) => `<b style="color:${lv != null && lv <= 1 ? 'var(--brown)' : 'inherit'}">${esc(d.name)} ${money(x.p)}</b>`).join('、')}` : '';
   }
 }
 function showInfo() {

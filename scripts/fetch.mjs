@@ -163,6 +163,8 @@ function trim(list, base) {
 // ---------- 排程：今天要查什麼 ----------
 const jobs = [];
 const age = v => v ? days(v.at, TODAY) : 999;
+const pairN = {};
+for (const r of routes) { const s = S[r.key]; pairN[r.key] = Object.keys(s.rt).filter(k => { const [a, b] = k.split('|'); return (s.out[a] || s.aout[a]) && (s.in[b] || s.ain[b]); }).length; }
 for (const r of routes) {
   const s = S[r.key], d = r.d;
   const isMain = r.o.code === 'TPE', isKHH = r.o.code === 'KHH' && !r.long;
@@ -175,6 +177,12 @@ for (const r of routes) {
     const need = promoToday ? 2 : lead < NEAR ? 14 : 7;
     if (a < need) continue;
     jobs.push({ r, kind: 'rt', q: { dep: w.a, ret: w.b }, k, score: 100 + pen + Math.min(a, 30) / 3 - lead / 120 });
+    // 來回折數樣本不夠時，同一段假順便查去程、回程單程，拿來校正折數
+    if (pairN[r.key] < 6) {
+      const sc = 100 + pen + Math.min(a, 30) / 3 - lead / 120;
+      if (age(s.out[w.a]) >= need) jobs.push({ r, kind: 'out', pair: 1, q: { dep: w.a }, k: w.a, score: sc - .01 });
+      if (age(s.in[w.b]) >= need) jobs.push({ r, kind: 'in', pair: 1, q: { dep: w.b }, k: w.b, score: sc - .02 });
+    }
   }
   if (!isMain) continue;
   // 2. 重點日單程：去程週四～六、回程週日～二；2～4 個月每月一次、4～11 個月每 3 週一次
@@ -187,7 +195,7 @@ for (const r of routes) {
 }
 jobs.sort((a, b) => b.score - a.score || Math.random() - .5);
 // 目的地輪流排，避免同一個目的地吃光額度
-const byKind = {}; for (const j of jobs) { const g = (j.kind === 'rt' ? 'rt' : 'ow') + j.r.key; (byKind[g] || (byKind[g] = [])).push(j); }
+const byKind = {}; for (const j of jobs) { const g = (j.kind === 'rt' || j.pair ? 'rt' : 'ow') + j.r.key; (byKind[g] || (byKind[g] = [])).push(j); }
 const rtQ = Object.entries(byKind).filter(([g]) => g.startsWith('rt')).map(([, v]) => v);
 const owQ = Object.entries(byKind).filter(([g]) => g.startsWith('ow')).map(([, v]) => v);
 const ordered = [];
@@ -195,28 +203,9 @@ const rr = qs => { while (qs.some(q => q.length)) for (const q of qs) if (q.leng
 rr(rtQ); rr(owQ);
 console.log(`待查：連假來回 ${jobs.filter(j => j.kind === 'rt').length}、單程 ${jobs.filter(j => j.kind !== 'rt').length}`);
 
-// ---------- 執行 ----------
-let ok = 0, fail = 0, idx = 0;
-const routeOf = r => ({ from: r.kind === 'in' ? r.r.d.g : r.r.o.g, to: r.kind === 'in' ? r.r.o.g : r.r.d.g });
-async function worker() {
-  while (idx < ordered.length && bdLeft + dcLeft > 0 && Date.now() - T0 < TIME_LIMIT) {
-    const j = ordered[idx++]; const s = S[j.r.key];
-    const { from, to } = routeOf(j);
-    const list = await page(j.kind === 'rt' ? { from, to, dep: j.q.dep, ret: j.q.ret } : { from, to, dep: j.q.dep });
-    if (!list) { fail++; continue; }
-    ok++;
-    const opts = trim(list, j.q.dep);
-    s[j.kind][j.k] = { at: TODAY, opts };
-    const hk = j.kind + '|' + j.k, h = s.hist[hk] || (s.hist[hk] = []);
-    if (!h.length || h[h.length - 1][0] !== TODAY) h.push([TODAY, opts[0].p]);
-    if (h.length > 20) h.splice(0, h.length - 20);
-  }
-}
-await Promise.all(Array.from({ length: 6 }, worker));
-console.log(`Google 航班頁面：成功 ${ok}、失敗 ${fail}；Bright Data 本月 ${usage.bd}、Decodo 本月 ${usage.dc}`);
-
-// ---------- Apify 單程月曆：補滿每一天 ----------
-if (APIFY && Date.now() - T0 < TIME_LIMIT) {
+// ---------- Apify 單程月曆：先跑，補滿每一天（最多 20 分鐘） ----------
+const APIFY_LIMIT = 20 * 60e3;
+if (APIFY) {
   const cap = R.apifyMonthlyUSD || 4.5;
   let rows = Math.floor(Math.min(cap - usage.apUsd, (cap - usage.apUsd) / daysLeft * boost) / 0.001);
   console.log(`Apify：本月約 $${usage.apUsd.toFixed(2)}，今天可查 ${rows} 天`);
@@ -239,7 +228,7 @@ if (APIFY && Date.now() - T0 < TIME_LIMIT) {
   tasks.sort((x, y) => y.score - x.score);
   const ACTOR = 'lergassy~google-flights-scraper';
   for (const t of tasks) {
-    if (rows < t.span || Date.now() - T0 > TIME_LIMIT) break;
+    if (rows < t.span || Date.now() - T0 > APIFY_LIMIT) break;
     const o = t.r.o.g.split(',')[0], d = t.r.d.g.split(',')[0];
     const input = { origin: t.dir === 'aout' ? o : d, destination: t.dir === 'aout' ? d : o, departureDate: t.a, calendarDays: t.span, calendarOnly: true, currency: 'TWD', market: 'TW', adults: 1, cabinClass: 'economy' };
     try {
@@ -255,6 +244,26 @@ if (APIFY && Date.now() - T0 < TIME_LIMIT) {
     } catch (e) { log.push('Apify ' + e.message); }
   }
 }
+
+// ---------- 執行 ----------
+let ok = 0, fail = 0, idx = 0;
+const routeOf = r => ({ from: r.kind === 'in' ? r.r.d.g : r.r.o.g, to: r.kind === 'in' ? r.r.o.g : r.r.d.g });
+async function worker() {
+  while (idx < ordered.length && bdLeft + dcLeft > 0 && Date.now() - T0 < TIME_LIMIT) {
+    const j = ordered[idx++]; const s = S[j.r.key];
+    const { from, to } = routeOf(j);
+    const list = await page(j.kind === 'rt' ? { from, to, dep: j.q.dep, ret: j.q.ret } : { from, to, dep: j.q.dep });
+    if (!list) { fail++; continue; }
+    ok++;
+    const opts = trim(list, j.q.dep);
+    s[j.kind][j.k] = { at: TODAY, opts };
+    const hk = j.kind + '|' + j.k, h = s.hist[hk] || (s.hist[hk] = []);
+    if (!h.length || h[h.length - 1][0] !== TODAY) h.push([TODAY, opts[0].p]);
+    if (h.length > 20) h.splice(0, h.length - 20);
+  }
+}
+await Promise.all(Array.from({ length: 6 }, worker));
+console.log(`Google 航班頁面：成功 ${ok}、失敗 ${fail}；Bright Data 本月 ${usage.bd}、Decodo 本月 ${usage.dc}`);
 
 // ---------- 算價格：單程最低、來回折數、好價門檻 ----------
 const minOf = (o, f = () => true) => { const v = (o?.opts || []).filter(f).map(x => x.p); return v.length ? Math.min(...v) : null; };
