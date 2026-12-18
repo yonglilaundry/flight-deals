@@ -1,0 +1,45 @@
+{
+ "at": "2026-12-18T08:41:16.319Z",
+ "hasKey": true,
+ "tests": [
+  {
+   "body": "(只有 url)",
+   "status": 200,
+   "bytes": 251,
+   "keys": [
+    "status",
+    "status_code",
+    "message",
+    "task_id"
+   ],
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a different geo-location.\",\"task_id\":\"7539610728647361537\"}",
+   "labels": 0
+  },
+  {
+   "body": "format=html",
+   "status": 200,
+   "bytes": 251,
+   "keys": [
+    "status",
+    "status_code",
+    "message",
+    "task_id"
+   ],
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a different geo-location.\",\"task_id\":\"7539610774906384385\"}",
+   "labels": 0
+  },
+  {
+   "body": "output_format=html,headless=html",
+   "status": 200,
+   "bytes": 251,
+   "keys": [
+    "status",
+    "status_code",
+    "message",
+    "task_id"
+   ],
+   "head": "{\"status\":\"failed\",\"status_code\":613,\"message\":\"We were not able to scrape the target. You can try the following: 1) Switch between JS and non-JS rendering, 2) Retry the request, 3) Switch to a different geo-location.\",\"task_id\":\"7539610817323376641\"}",
+   "labels": 0
+  }
+ ]
+}
