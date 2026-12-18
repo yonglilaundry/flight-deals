@@ -74,9 +74,10 @@ nav.seg button{min-height:40px;padding:0 16px}
 .tg i{width:15px;height:15px;border-radius:5px;border:1.5px solid currentColor}
 .tg[aria-pressed=true] i{background:var(--brown);border-color:var(--brown)}
 .status{font-size:13px;color:var(--sub);margin:4px 0 12px}
-.filters{justify-content:space-between}
-.tgs{display:flex;gap:8px}
-.tg{min-height:40px;padding:0 13px;font-size:14px}
+.filters{justify-content:flex-start;flex-wrap:nowrap;gap:10px}
+.tgs{display:flex;gap:6px;flex:none}
+.tg{min-height:36px;padding:0 12px;gap:6px;font-size:14px}
+.tg i{width:13px;height:13px;border-radius:4px}
 .mnav{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0 4px}
 .mnav b{min-width:8.5em;text-align:center;font-size:clamp(18px,2.6vw,22px);font-weight:900;white-space:nowrap}
 .mnav b small{display:block;font:500 12px/1.4 "Noto Sans TC",sans-serif;color:var(--sub)}
@@ -85,13 +86,13 @@ nav.seg button{min-height:40px;padding:0 16px}
 @keyframes inL{from{opacity:.2;transform:translateX(36px)}}@keyframes inR{from{opacity:.2;transform:translateX(-36px)}}
 .inL{animation:inL .22s ease-out}.inR{animation:inR .22s ease-out}
 .swipe{touch-action:pan-y}
-@media(max-width:640px){.filters{gap:8px}.filters .seg{width:100%}.filters .seg button{flex:1;padding:0 6px}.tgs{width:100%}.tg{flex:1;justify-content:center}}
+@media(max-width:640px){.tagline{margin:14px 0 0;font-size:20px}.filters{gap:6px;margin:12px 0 4px}.filters .seg{flex:1;padding:3px}.filters .seg button{flex:1;min-height:34px;padding:0 4px;font-size:14px}.tg{min-height:34px;padding:0 9px;font-size:13px}}
 </style>
 <section id="v-radar">
   <h1 class="tagline"><span>把日曆折成<em>紙飛機</em>，</span><span>去見還沒見過的<em>海</em>。</span></h1>
   <div class="filters">
     <div class="seg" id="origs" role="group" aria-label="出發地"></div>
-    <div class="tgs"><button class="tg" id="fCI" aria-pressed="false"><i></i>只看華航</button><button class="tg" id="fDir" aria-pressed="false"><i></i>只看直飛</button></div>
+    <div class="tgs"><button class="tg" id="fCI" aria-pressed="false"><i></i>華航</button><button class="tg" id="fDir" aria-pressed="false"><i></i>直飛</button></div>
   </div>
   <p class="status" id="status">載入中…</p>
 
@@ -267,7 +268,7 @@ details.more[open] summary::before{content:"－ "}
 </style>
 <div class="sheet" id="sheet" hidden><div class="box" role="dialog" aria-modal="true" aria-label="詳細資訊"><button class="x" id="closeSheet" aria-label="關閉">✕</button><div id="sheetBody"></div></div></div>
 
-<script src="promo-data.js?v=202612190024"></script>
-<script src="app.js?v=202612190024"></script>
+<script src="promo-data.js?v=202612190032"></script>
+<script src="app.js?v=202612190032"></script>
 </body>
 </html>

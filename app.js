@@ -369,6 +369,18 @@ document.addEventListener('click', e => {
   else if (ds.wa) showWin(ds.wa, +ds.wl);
 });
 
+/* ---------- 有新版就自動換上 ---------- */
+const MYV = (document.querySelector('script[src*="app.js"]')?.src.match(/v=(\d+)/) || [])[1];
+async function checkNew() {
+  try {
+    const h = await (await fetch(`./?t=${Date.now()}`, { cache: 'no-store' })).text();
+    const v = (h.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (v && MYV && v !== MYV) location.replace(`${location.pathname}?v=${v}${location.hash}`);
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkNew(); });
+checkNew();
+
 /* ---------- 啟動 ---------- */
 (async () => {
   try { [R, GEO, SUM] = await Promise.all([getJSON('routes.json'), getJSON('geo.json'), getJSON('data/summary.json').catch(() => null)]); }
